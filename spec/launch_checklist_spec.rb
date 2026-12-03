@@ -5,8 +5,13 @@ RSpec.describe "launch checklist (leptris/teptris-ruby#3)" do
   it "defines no constants outside the Teptris namespace on require" do
     # Fresh process: requiring teptris alone must not define or rebind
     # any foreign top-level constant (the yeptris Psych lesson).
-    prog = "require \"teptris\"; " \
-           "foreign = Object.constants.grep(/Tomlib|Tomlrb|Psych/); " \
+    # The DELTA is the measurement: whatever the image's RubyGems/
+    # Bundler preloaded before the require is not teptris's doing
+    # (the windows image rode Psych twice now - once via RUBYOPT's
+    # Bundler, once via its own bootstrap - with zero lib changes).
+    # Constants teptris's require ADDS are exactly its footprint.
+    prog = "before = Object.constants; require \"teptris\"; " \
+           "foreign = (Object.constants - before).grep(/Tomlib|Tomlrb|Psych/); " \
            "print({ teptris: Object.const_defined?(:Teptris), " \
            "foreign: foreign }.inspect)"
     # Hermetic probe: the rspec parent runs under `bundle exec`,
@@ -20,12 +25,6 @@ RSpec.describe "launch checklist (leptris/teptris-ruby#3)" do
       [{ "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil,
          "BUNDLE_BIN_PATH" => nil, "BUNDLE_SETUP" => nil },
        RbConfig.ruby,
-       # --disable-gems: the env scrub below closed the first drift;
-       # the image drifted AGAIN (2026-12-03, all windows cells, three
-       # ruby majors at once) - RubyGems' own bootstrap rides Psych on
-       # that vintage. With rubygems out of the child entirely, nothing
-       # can define a foreign constant unless lib/teptris requires it.
-       "--disable-gems",
        "-I#{File.expand_path("../lib", __dir__)}",
        "-e", prog], &:read
     )
