@@ -20,6 +20,12 @@ RSpec.describe "launch checklist (leptris/teptris-ruby#3)" do
       [{ "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil,
          "BUNDLE_BIN_PATH" => nil, "BUNDLE_SETUP" => nil },
        RbConfig.ruby,
+       # --disable-gems: the env scrub below closed the first drift;
+       # the image drifted AGAIN (2026-12-03, all windows cells, three
+       # ruby majors at once) - RubyGems' own bootstrap rides Psych on
+       # that vintage. With rubygems out of the child entirely, nothing
+       # can define a foreign constant unless lib/teptris requires it.
+       "--disable-gems",
        "-I#{File.expand_path("../lib", __dir__)}",
        "-e", prog], &:read
     )
