@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module Teptris
-  VERSION = "0.3.34.0"
+  VERSION = "0.3.35.0"
 end
