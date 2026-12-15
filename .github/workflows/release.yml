@@ -109,7 +109,12 @@ jobs:
 
   publish:
     needs: [bump, matrix]
-    if: always() && !cancelled() && !failure()
+    # gate on the reusable matrix call's RESULT by name: the caller-side
+    # failure() did not see the called workflow's failure (2026-12-15
+    # run 49565473855: assemble-native failed, publish still ran and
+    # pushed a partial 9/15 platform set). needs.matrix.result == 'success'
+    # is the explicit contract.
+    if: always() && !cancelled() && needs.matrix.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
