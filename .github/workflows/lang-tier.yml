@@ -28,7 +28,7 @@ jobs:
         with:
           repository: leptris/teptris
           path: libteptris-src
-          ref: v0.3.37
+          ref: v0.3.38
 
       - uses: ruby/setup-ruby@v1
         with:
