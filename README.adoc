@@ -14,26 +14,32 @@ semantics mirror the `tomlib` gem: offset and local datetimes become
 
 == Performance (end-to-end, Ruby tier)
 
-Best-of-8 runs on a GitHub ubuntu-latest runner (ruby 3.3), 2026-09-21,
-over the generated bench corpus (~700 KB per shape). Full per-shape
-table regenerated on every main push by the `lang-tier` lane.
+Best-of-12 runs on a GitHub Actions ubuntu-26.04 runner (Ruby 3.3.14),
+2026-12-16, engine v0.3.38, over the generated bench corpus. Full
+per-shape tables regenerate on every main push by the `lang-tier` lane
+(parse, dumps and native roundtrip tiers).
 
 |===
 |Shape |teptris |tomlib 0.7.3 |tomlrb 2.0.4
 
-|array_heavy |3.0 ms / 237 MB/s |21.7 ms / 33 MB/s |532 ms / 1.4 MB/s
-|cargo_like |4.0 ms / 88 MB/s |66.7 ms / 5.3 MB/s |307 ms / 1.2 MB/s
-|datetime_heavy |31.4 ms / 34 MB/s |12,837 ms / 0.1 MB/s |792 ms / 1.4 MB/s
-|deep_tables |2.9 ms / 84 MB/s |7.0 ms / 35 MB/s |247 ms / 1.0 MB/s
-|mixed |6.2 ms / 70 MB/s |17.2 ms / 25 MB/s |427 ms / 1.0 MB/s
-|scalar_float |16.8 ms / 88 MB/s |18,761 ms / 0.1 MB/s |855 ms / 1.7 MB/s
-|scalar_int |14.8 ms / 87 MB/s |15,135 ms / 0.1 MB/s |868 ms / 1.5 MB/s
-|scalar_string |9.1 ms / 142 MB/s |3,587 ms / 0.4 MB/s |430 ms / 3.0 MB/s
+|array_heavy |3.87 ms / 186.4 MB/s |26.18 ms / 27.5 MB/s |43.30 ms / 16.6 MB/s
+|cargo_like |4.14 ms / 85.5 MB/s |89.34 ms / 4.0 MB/s |24.22 ms / 14.6 MB/s
+|datetime_heavy |36.93 ms / 29.3 MB/s |15177.42 ms / 0.1 MB/s |129.47 ms / 8.4 MB/s
+|deep_tables |2.81 ms / 86.5 MB/s |9.13 ms / 26.6 MB/s |20.37 ms / 11.9 MB/s
+|mixed |5.25 ms / 83.0 MB/s |20.16 ms / 21.6 MB/s |50.98 ms / 8.6 MB/s
+|scalar_float |16.16 ms / 90.8 MB/s |22515.56 ms / 0.1 MB/s |115.71 ms / 12.7 MB/s
+|scalar_int |15.09 ms / 84.6 MB/s |17133.44 ms / 0.1 MB/s |80.45 ms / 15.9 MB/s
+|scalar_string |11.04 ms / 117.6 MB/s |3964.26 ms / 0.3 MB/s |36.48 ms / 35.6 MB/s
+|table_heavy |12.54 ms / 89.6 MB/s |1074.96 ms / 1.0 MB/s |93.18 ms / 12.1 MB/s
+
 |===
 
-teptris is 7-110x tomlib and 20-280x tomlrb per shape end to end
-(parse + materialize into Ruby objects); tomlib's scalar-heavy cliffs
-are its datetime/number paths.
+teptris is 3.3-1,393x tomlib and 3.3-11.2x tomlrb per shape end to
+end (parse + materialize into Ruby objects); tomlib's scalar-heavy
+cliffs are its datetime/number paths. On writes (best-of-40, same
+run): TOML.dump wins 9 of 9 shapes against Tomlib.dump at 6.5-14.8x;
+the native-doc roundtrip (load_doc/dump_doc, never leaving C) wins
+9 of 9 at 10.9-3,638x tomlib's dict roundtrip (best-of-5).
 
 == Install
 
