@@ -47,6 +47,7 @@ name = "apple"
     expect(raised).to be_a(Teptris::ParseError)
     expect(raised.line).to eq(1)
     expect(raised.column).to eq(5)
+    expect(raised.span).to eq([4, 4])
   end
 
   it "rejects non-string input" do

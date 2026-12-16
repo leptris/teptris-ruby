@@ -43,6 +43,7 @@ RSpec.describe Teptris::TOML do
       .to raise_error(Teptris::ParseError) do |e|
         expect(e.line).to eq(2)
         expect(e.column).to eq(5)
+        expect(e.span).to eq([10, 10])
       end
   end
 
