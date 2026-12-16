@@ -46,3 +46,6 @@ jobs:
 
       - name: Bench the dumps tier
         run: bundle exec ruby benchmark/dump_tier.rb corpus 40
+
+      - name: Bench the native roundtrip tier
+        run: bundle exec ruby benchmark/native_tier.rb corpus 40
