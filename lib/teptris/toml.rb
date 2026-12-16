@@ -136,7 +136,7 @@ module Teptris::TOML
       global = (base || 0) + (err.index || 0)
       text = err.message.sub(/\Adocument \d+: /, "")
       wrapped = Teptris::ParseError.new("document #{global}: #{text}",
-                                        err.line, err.column)
+                                        err.line, err.column, err.span)
       wrapped.index = global
       raise wrapped
     end

@@ -11,6 +11,17 @@
 #define FMT_FORBID_DATE 4
 
 static VALUE eParseError, eError, cDate, cDoc, cSchema, gregorian_start;
+
+/* E5: the engine error carries the point span as byte offsets; Ruby
+ * adds it to @line/@column as [start, end] (point spans start == end) */
+static void set_error_fields(VALUE ex, const teptris_error *e)
+{
+    rb_iv_set(ex, "@line", SIZET2NUM(e->line));
+    rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+    VALUE span = rb_ary_new_from_args(2, SIZET2NUM(e->start_offset),
+                                      SIZET2NUM(e->end_offset));
+    rb_iv_set(ex, "@span", span);
+}
 /* rb_raise's varargs formatting segfaults in its format dispatch on
  * windows x64-mingw-ucrt ruby 4.0 (diag #158/#160: the identical raise
  * crashes across PGO on/off while direct exception construction runs
@@ -292,8 +303,7 @@ static VALUE ext_load(int argc, VALUE *argv, VALUE self) {
     if (arg.st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
-        rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-        rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+        set_error_fields(ex, e);
         xfree(cbuf);
         teptris_document_free(doc);
         rb_exc_raise(ex);
@@ -344,8 +354,7 @@ static VALUE ext_load_doc(VALUE self, VALUE str) {
     if (arg.st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
-        rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-        rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+        set_error_fields(ex, e);
         xfree(cbuf);
         teptris_document_free(doc);
         rb_exc_raise(ex);
@@ -841,8 +850,7 @@ static VALUE ext_plan_emit(VALUE self, VALUE rb_plan, VALUE toml)
     if (st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
-        rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-        rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+        set_error_fields(ex, e);
         teptris_document_free(doc);
         rb_exc_raise(ex);
     }
@@ -960,8 +968,7 @@ static VALUE ext_load_lazy(VALUE self, VALUE toml) {
         const teptris_error *e = teptris_document_error(o->doc);
         VALUE ex = rb_exc_new(eParseError, e->message,
                               (long)strlen(e->message));
-        rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-        rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+        set_error_fields(ex, e);
         rb_exc_raise(ex); /* owner GC-frees the failed doc */
     }
     return lazy_wrap(owner, teptris_document_root(o->doc));
@@ -1195,8 +1202,7 @@ static VALUE ext_load_lazy_batch(VALUE self, VALUE strings) {
         snprintf(msg, sizeof msg, "document %ld: %s", first_fail,
                  e->message);
         VALUE ex = rb_exc_new(eParseError, msg, (long)strlen(msg));
-        rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-        rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+        set_error_fields(ex, e);
         rb_iv_set(ex, "@index", LONG2NUM(first_fail));
         for (long i = 0; i < n; i++) teptris_document_free(s->docs[i]);
         batch_scratch_free(s);
@@ -1289,8 +1295,7 @@ static VALUE ext_load_slice(int argc, VALUE *argv, VALUE self) {
             char msg[192];
             snprintf(msg, sizeof msg, "document %ld: %s", i, e->message);
             VALUE ex = rb_exc_new(eParseError, msg, (long)strlen(msg));
-            rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-            rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+            set_error_fields(ex, e);
             rb_iv_set(ex, "@index", LONG2NUM(i));
             long j;
             for (j = i; j < n; j++) teptris_document_free(docs[j]);
@@ -1349,8 +1354,7 @@ static VALUE ext_load_batch(int argc, VALUE *argv, VALUE self) {
         snprintf(msg, sizeof msg, "document %ld: %s", first_fail,
                  e->message);
         VALUE ex = rb_exc_new(eParseError, msg, (long)strlen(msg));
-        rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-        rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+        set_error_fields(ex, e);
         rb_iv_set(ex, "@index", LONG2NUM(first_fail));
         for (long i = 0; i < n; i++) teptris_document_free(s->docs[i]);
         batch_scratch_free(s);
@@ -1503,8 +1507,7 @@ static VALUE ext_schema_validate(VALUE self, VALUE rsch, VALUE str) {
     if (arg.st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
-        rb_iv_set(ex, "@line", SIZET2NUM(e->line));
-        rb_iv_set(ex, "@column", SIZET2NUM(e->column));
+        set_error_fields(ex, e);
         xfree(cbuf);
         teptris_document_free(doc);
         rb_exc_raise(ex);
