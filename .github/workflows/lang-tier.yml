@@ -28,7 +28,7 @@ jobs:
         with:
           repository: leptris/teptris
           path: libteptris-src
-          ref: v0.1.24
+          ref: v0.3.37
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -43,3 +43,6 @@ jobs:
 
       - name: Bench teptris vs tomlib vs tomlrb
         run: bundle exec ruby benchmark/lang_tier.rb corpus 12
+
+      - name: Bench the dumps tier
+        run: bundle exec ruby benchmark/dump_tier.rb corpus 40
