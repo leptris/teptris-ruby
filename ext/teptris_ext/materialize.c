@@ -1404,6 +1404,12 @@ void TEPTRIS_INIT_SYMBOL(void) {
                               ext_schema_validate_doc, 2);
     cLazyOwner = rb_define_class_under(m, "LazyOwner", rb_cObject);
     cLazyValue = rb_define_class_under(m, "LazyValue", rb_cObject);
+    /* T_DATA-only handles: undefining the allocator silences Ruby's
+     * "undefining the allocator of T_DATA class" warning on the first
+     * TypedData_Make_Struct and rejects plain .new (cDoc/cSchema do
+     * the same above) */
+    rb_undef_alloc_func(cLazyOwner);
+    rb_undef_alloc_func(cLazyValue);
     rb_define_method(cLazyValue, "kind", lazy_kind, 0);
     rb_define_method(cLazyValue, "size", lazy_size, 0);
     rb_define_method(cLazyValue, "each", lazy_each, 0);
@@ -1445,6 +1451,8 @@ void TEPTRIS_INIT_SYMBOL(void) {
     rb_gc_register_address(&cDoc);
     rb_gc_register_address(&cLazyOwner);
     rb_gc_register_address(&cLazyValue);
+    rb_gc_register_address(&cSchema);
+    rb_gc_register_address(&gregorian_start);
 }
 
 /* ---------------- schema validation (engine 0.3.20) ----------------

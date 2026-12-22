@@ -34,61 +34,51 @@ def bench(label, docs, workers)
     # cache per slice, zero-copy thread passing
     Teptris::TOML.load_batch(docs.map(&:last), threads: 4)
   when "ractors"
-    # dead workers must not wedge the collector: tagged results,
-    # sentinel shutdown, closed-port tolerance, and a hard timeout
-    # that reports HUNG as a verdict instead of hanging the lane.
-    # Ruby 4.0 removed Ractor.yield/take/receive - workers talk
-    # through Ractor::Port there; 3.4 keeps the yield/take pool.
+    # 4.0+: a Ractor::Port may only be received from the Ractor that
+    # created it - each worker creates its own input port and hands it
+    # to main through the output port (the handshake); 3.x: the
+    # yield/take pool. Transfers are copies: move: true crashes CRuby
+    # 3.4's GC marking (plain Hashes too), not the extension.
     Timeout.timeout(120) do
       if Ractor.const_defined?(:Port)
-        dbg = ENV["TEPTRIS_RACTOR_DEBUG"]
-        trace = ->(phase) { warn(format("[dbg] %s %s", phase, Time.now.strftime("%S.%L"))) if dbg }
         outp = Ractor::Port.new
-        inp = Array.new(workers) { Ractor::Port.new }
-        trace.call("ports created")
-        pool = inp.map do |ip|
-          Ractor.new(ip, outp) do |my_in, my_out|
-            warn("[dbg] worker up") if ENV["TEPTRIS_RACTOR_DEBUG"]
+        pool = Array.new(workers) do
+          Ractor.new(outp) do |out_port|
+            in_port = Ractor::Port.new
+            out_port << [:ready, in_port]
             loop do
-              msg = my_in.receive
+              msg = in_port.receive
               break if msg == :done
 
               i, src = msg
               begin
-                my_out << [i, Teptris::TOML.load(src)]
+                out_port << [:result, i, Teptris::TOML.load(src)]
               rescue StandardError => e
-                warn("[dbg] worker load failed: \#{e.class}") if ENV["TEPTRIS_RACTOR_DEBUG"]
-                my_out << [i, e]
+                out_port << [:result, i, e]
               end
             end
-            warn("[dbg] worker done") if ENV["TEPTRIS_RACTOR_DEBUG"]
-          rescue Ractor::PortClosed
-            warn("[dbg] worker saw PortClosed") if ENV["TEPTRIS_RACTOR_DEBUG"]
           end
         end
-        trace.call("workers \#{workers} up")
+        in_ports = pool.map do
+          tag, port = outp.receive
+          raise "worker handshake: #{tag.inspect}" unless tag == :ready
+
+          port
+        end
         out = Array.new(docs.size)
         docs.each_with_index do |(_, src), i|
-          inp[i % workers] << [i, src]
+          in_ports[i % workers] << [i, src]
         end
-        trace.call("docs sent: \#{docs.size}")
         done = 0
         while done < docs.size
-          # oi/ov, NOT i/v: the names would become Timeout-scope locals
-          # here and poison the 3.4 else-branch worker block's own
-          # `i, src = msg`, which then captures them (Ractor isolation
-          # violation: 'can not isolate a Proc (i)').
-          oi, ov = outp.receive
+          tag, oi, ov = outp.receive
+          raise "worker result: #{tag.inspect}" unless tag == :result
+
           out[oi] = ov
           done += 1
-          warn("[dbg] received \#{done}/\#{docs.size} (doc \#{oi} \#{ov.class})") if dbg && (done % 40).zero?
         end
-        trace.call("all received")
-        inp.each do |ip|
-          ip << :done
-        rescue StandardError
-          nil
-        end
+        in_ports.each { |ip| ip << :done }
+        pool.each(&:join)
       else
         pool = Array.new(workers) do
           Ractor.new do
@@ -110,20 +100,11 @@ def bench(label, docs, workers)
           pool[i % workers].send([i, src])
         end
         done = 0
-        alive = pool.dup
-        while done < docs.size && !alive.empty?
-          ready, = begin
-            Ractor.select(*alive)
-          rescue Ractor::ClosedError
-            break
-          end
-          begin
-            i, v = ready.take
-            out[i] = v
-            done += 1
-          rescue Ractor::ClosedError
-            alive.delete(ready)
-          end
+        while done < docs.size
+          _ready, payload = Ractor.select(*pool)
+          i, v = payload
+          out[i] = v
+          done += 1
         end
         pool.each do |r|
           r.send(:done)
