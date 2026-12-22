@@ -282,4 +282,25 @@ datetime_policy check per call) and per-doc error report (a single
 `load_lazy_batch` is the real many-small speedup when materialization
 is deferred — parse-only across the batch, no per-doc Hash work.
 
+=== Ractors
+
+The extension is marked Ractor-safe (`rb_ext_ractor_safe`): every
+entry point — `load`/`safe_load`/`dump`, the lazy and batch paths,
+`Descriptor`, `Schema`, `edit` — runs inside a non-main Ractor on Ruby
+3.3, 3.4 and 4.0+.
+
+[source,ruby]
+----
+r = Ractor.new { Teptris::TOML.load("a = 1\n[x]\nb = 2\n") }
+docs = r.respond_to?(:value) ? r.value : r.take # 4.0+: value; 3.x: take
+
+# share a parsed graph as immutable data readable by other Ractors
+shared = Ractor.make_shareable(Teptris::TOML.load("s = 'x'\n"))
+----
+
+Values cross Ractors by copy (Ruby 3.3/3.4 `move: true` is a CRuby GC
+bug that hits plain Hashes too). Native handles — `TeptrisExt::Doc`,
+`LazyValue`, `Descriptor`, `Schema` — are Ractor-local: create and
+use them inside the Ractor that owns them.
+
 Gem publishing and version numbers are USER release decisions.
