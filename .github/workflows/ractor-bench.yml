@@ -29,6 +29,8 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby-version }}
+      - name: Install the runtime dependency (yeptris)
+        run: gem install yeptris --no-document
       - run: command -v ninja >/dev/null 2>&1 || sudo apt-get install -y ninja-build
       - run: rake compile
       - name: Generate the bench corpus

@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
 require "spec_helper"
-require "json"
+require "yeptris/json"
 
 RSpec.describe Teptris::Schema do
   let(:manifest_schema) do
-    JSON.generate(
+    schema = {
       type: "object",
       properties: {
         "name" => { type: "string", minLength: 1 },
@@ -13,7 +13,8 @@ RSpec.describe Teptris::Schema do
         "mode" => { enum: %w[fast safe] }
       },
       required: %w[name port]
-    )
+    }
+    Yeptris::JSON.dump(schema)
   end
 
   describe ".compile" do

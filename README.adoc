@@ -86,6 +86,12 @@ gem, `cd ext/teptris_ext && ruby extconf.rb && make` to rebuild the
 extension against your own toolchain. The `ruby`-platform source
 gem vendors the same tree and compiles automatically at install.
 
+The gem's one runtime dependency is `yeptris` (the family's YAML+JSON
+engine): schema validation reads its violations JSON through
+`Yeptris::JSON` — no `json` gem. Every platform above has a yeptris
+gem except `s390x-linux-musl`, where yeptris and `ffi` build from
+source at install (a C compiler and cmake are required there).
+
 The published-gem smoke lane installs each Windows fat gem from
 rubygems on every released Ruby and round-trips it; mingw and darwin
 gems ship byte-identical Ruby sources (EOLs aside).
@@ -181,6 +187,8 @@ schema.valid?("port = 8080\n") # => true
 Compile failures raise `Teptris::Error` with the engine's diag
 (unsupported constructs are named, never silently ignored); documents
 that do not parse raise `Teptris::ParseError` with `line`/`column`.
+Violations are parsed with `Yeptris::JSON` (the family's JSON backend,
+no `json` gem).
 
 Retained documents (`Teptris::TOML.load_doc`) validate without a
 re-parse — one parse, many validations:

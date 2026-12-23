@@ -454,8 +454,12 @@ jobs:
               # python3: the PGO stage generates the training corpus
               apk add --no-cache build-base bash curl ca-certificates git cmake make gcc g++ python3
               git config --global --add safe.directory /work
-              bundle install --jobs 4 --retry 3
-              bundle exec rake gem:native:"'"${TARGET_PLATFORM}"'"
+              # no bundle install here: on a musl local with no native
+              # gem (s390x) bundler would compile yeptris from source
+              # under qemu for a task that only needs rake (build-qemu
+              # runs the same way)
+              gem install rake --no-document
+              rake gem:native:"'"${TARGET_PLATFORM}"'"
             '
 
       - uses: actions/upload-artifact@v7
@@ -624,25 +628,27 @@ jobs:
           set -eux
           ls pkg/
           verify() {
-            local image="$1" gem="$2" setup="$3"
+            local image="$1" gem="$2" setup="$3" deps="${4:-}"
             docker run --rm -v "$PWD:/w" -w /w "$image" sh -c "
               set -eux
               $setup
-              gem install --local $gem --no-document
+              ${deps:+sh scripts/ci_install_musl_deps.sh $deps}
+              gem install $gem --no-document
               ruby scripts/gem_verify.rb"
           }
           for v in $MINORS_DEFAULT; do
             verify "ruby:${v}-bookworm" "pkg/teptris-*-x86_64-linux.gem" \
               "apt-get update -qq >/dev/null && apt-get install -y -qq make gcc g++ cmake >/dev/null"
             verify "ruby:${v}-alpine" "pkg/teptris-*-x86_64-linux-musl.gem" \
-              "apk add --no-cache build-base make gcc g++ cmake >/dev/null"
+              "apk add --no-cache build-base make gcc g++ cmake >/dev/null" \
+              "x86_64-linux-musl"
           done
           docker run --rm -v "$PWD:/w" -w /w ruby:3.3-bookworm sh -c '
             set -eux
             apt-get update -qq >/dev/null && apt-get install -y -qq make gcc g++ cmake >/dev/null
             # ruby-platform gems carry no platform suffix in the FILE name
             srcgem=$(ls pkg/teptris-*.gem | grep -E 'teptris-[0-9.]+\.gem$')
-            gem install --local "$srcgem" --no-document
+            gem install "$srcgem" --no-document
             ruby scripts/gem_verify.rb'
 
       # host cells: loop minors, install the SAME fat gem under each
@@ -653,7 +659,7 @@ jobs:
           cat > vcell.sh <<'SH'
           set -eux
           gem="$1"
-          gem install --local "$gem" --force --no-document
+          gem install "$gem" --force --no-document
           ruby scripts/gem_verify.rb
           gem uninstall teptris -a -x --force || true
           SH

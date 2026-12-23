@@ -23,6 +23,8 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true"
   }
   spec.required_ruby_version = ">= 3.0"
+  # the family's JSON backend (schema violations; no json gem)
+  spec.add_dependency "yeptris", "~> 0.6.51"
   spec.files = Dir["lib/**/*.rb"] +
                Dir["sig/*.rbs"] + ["Steepfile"]
   spec.bindir = "bin"
