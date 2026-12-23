@@ -101,7 +101,9 @@ jobs:
             *alpine)
               if [ "$PLATFORM" = "s390x-linux-musl" ]; then
                 # no native yeptris/ffi gem: both build from source
-                SETUP="apk add --no-cache build-base cmake"
+                # (ffi's bundled libffi includes <linux/limits.h>:
+                # alpine needs linux-headers beside build-base)
+                SETUP="apk add --no-cache build-base cmake linux-headers"
               else
                 SETUP=":"
               fi ;;
