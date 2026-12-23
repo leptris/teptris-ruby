@@ -211,3 +211,12 @@ module TeptrisExt
     # opaque; owns the native handle
   end
 end
+
+# The one yeptris surface teptris-ruby calls: the schema engine's
+# violations JSON (lib/teptris/schema.rb). The gem ships no RBS of its
+# own; this declares the call point it loads.
+module Yeptris
+  module JSON
+    def self.load: (String source) -> untyped
+  end
+end

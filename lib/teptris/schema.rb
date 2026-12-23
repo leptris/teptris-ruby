@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
+require "yeptris/json"
 
 # Schema validation against the JSON Schema 2020-12 practical
 # subset (engine SCHEMAS.md). Compile once, validate many: the
@@ -87,9 +88,12 @@ class Teptris::Schema
 
   # The engine reports violations as a JSON array of
   # {"path", "schemaPath", "message"} objects; the wrapper owns the
-  # materialized shape.
+  # materialized shape. The reader is yeptris's JSON backend (the
+  # family's - no json gem). It loads at require time, not on first
+  # validation: Kernel#require cannot run in a non-main Ractor on
+  # ruby 3.3, and Schema must stay Ractor-safe there.
   def violations(raw_json)
-    JSON.parse(raw_json).map do |v|
+    Yeptris::JSON.load(raw_json).map do |v|
       Violation.new(v["path"], v["schemaPath"], v["message"])
     end
   end

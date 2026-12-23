@@ -161,7 +161,7 @@ jobs:
                 build-essential cmake curl ca-certificates ruby-full ruby-dev >/dev/null
               gem install rake --no-document
               TEPTRIS_PGO=0 rake gem:native:arm-linux
-              gem install --local pkg/teptris-*arm-linux.gem --no-document
+              gem install pkg/teptris-*arm-linux.gem --no-document
               ruby scripts/roundtrip_assertions.rb
             '
 
@@ -186,7 +186,7 @@ jobs:
           command -v ninja >/dev/null 2>&1 || choco install -y ninja
           rake compile
           rake gem:pack:x64-mingw32
-          gem install --local pkg/teptris-*-x64-mingw32.gem --no-document --force
+          gem install pkg/teptris-*-x64-mingw32.gem --no-document --force
           ruby -e 'require "teptris"; doc = Teptris::TOML.load("a = [1, {b = \"x\"}]\n[t]\nc = 1979-05-27T07:32:00Z\n"); dump = Teptris::TOML.dump(doc); abort "round-trip broken" unless dump.include?("1979-05-27") && dump.include?("x"); puts "mingw32 gem OK"'
 
   # workflow-file linter: catches duplicate-key/schema breakage that

@@ -32,4 +32,12 @@ rescue Teptris::Error => e
   raise "err-path: wrong error class" unless e.message.include?("cannot dump")
 end
 
+# schema violations ride Yeptris::JSON (the runtime dependency): a
+# missing or broken yeptris install fails HERE, on every platform lane.
+schema = Teptris::Schema.compile('{"properties":{"i":{"type":"integer"}}}')
+raise "schema: valid doc rejected" unless schema.valid?("i = 1\n")
+
+bad = schema.validate("i = \"x\"\n")
+raise "schema: violations" unless bad.length == 1 && bad[0].path == "i"
+
 puts "OK #{RUBY_VERSION} #{RUBY_PLATFORM} engine=#{Teptris::TOML.engine_version}"

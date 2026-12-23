@@ -1,6 +1,6 @@
 require "spec_helper"
 require "date"
-require "json"
+require "yeptris/json"
 
 # Ractor coverage across the supported Ruby lines. The Ractor API
 # changed at 4.0: 3.3/3.4 expose Ractor.yield/take (and Ractor#take);
@@ -112,7 +112,7 @@ RSpec.describe "Ractor", if: RactorSpecHelpers.available? do
       "k = [1, 2]\ntime = 2023-11-14T22:13:20.123456789Z\n" \
       "date = 1979-05-27\n[t]\ns = 'v'\n"
     )
-    expect(JSON.parse(out[1])).to eq("a" => 1, "b" => true, "s" => "x")
+    expect(Yeptris::JSON.load(out[1])).to eq("a" => 1, "b" => true, "s" => "x")
   end
 
   it "covers load_doc/dump_doc, lazy, batch and edit inside a Ractor" do

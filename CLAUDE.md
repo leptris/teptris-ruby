@@ -10,10 +10,14 @@ ledger/plan, live in the engine's
 
 ## Operating laws (this binding)
 
-- Version = `{engine version}.{binding iteration}` (current: 0.3.4.1 =
-  engine 0.3.4, iteration 1). The engine pin is
+- Version = `{engine version}.{binding iteration}` (current: 0.3.39.2 =
+  engine 0.3.39, iteration 2). The engine pin is
   `LIBTEPTRIS_VERSION` in the `Rakefile` — **a version bump moves the
   pin in the same PR**.
+- Runtime dependency: `yeptris` (the family's YAML+JSON engine). Schema
+  violations JSON is read with `Yeptris::JSON` (no `json` gem); it
+  loads at require time — Kernel#require cannot run in a non-main
+  Ractor on ruby 3.3, and Schema must stay Ractor-safe there.
 - Releases: dispatch `release.yml` with EMPTY `next_version` (tags the
   current VERSION), batched train, RubyGems OIDC.
 - Every release is gated by a published-gem smoke: install from
