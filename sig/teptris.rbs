@@ -212,11 +212,15 @@ module TeptrisExt
   end
 end
 
-# The one yeptris surface teptris-ruby calls: the schema engine's
-# violations JSON (lib/teptris/schema.rb). The gem ships no RBS of its
-# own; this declares the call point it loads.
+# The yeptris surface teptris-ruby calls: the schema engine's
+# violations JSON (lib/teptris/schema.rb) and the ffi library module
+# its freeze enables for Ractor-shared calls. The gem ships no RBS of
+# its own; this declares the call points it loads.
 module Yeptris
   module JSON
     def self.load: (String source) -> untyped
+  end
+
+  module FFI
   end
 end

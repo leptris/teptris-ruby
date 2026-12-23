@@ -3,6 +3,11 @@
 require "yeptris"
 require "yeptris/json"
 
+# ffi's aarch64-mingw-ucrt library defines attached functions with
+# procs; Library#freeze (ffi >= 1.17) redefines them shareable — the
+# switch that keeps Schema validating inside a non-main Ractor there.
+Yeptris::FFI.freeze
+
 # Schema validation against the JSON Schema 2020-12 practical
 # subset (engine SCHEMAS.md). Compile once, validate many: the
 # compiled schema is an immutable, arena-backed handle held by the
