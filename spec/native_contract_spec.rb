@@ -33,9 +33,9 @@ RSpec.describe "the native-layer contract SSOT (issue #197)" do
 
   it "covers every platform the train packs" do
     platforms = %w[x64-mingw32 x64-mingw-ucrt aarch64-mingw-ucrt
-                   x86_64-linux aarch64-linux x86_64-linux-musl
-                   aarch64-linux-musl arm-linux powerpc64le-linux
-                   s390x-linux x86_64-darwin arm64-darwin]
+                   x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl
+                   aarch64-linux-musl arm-linux-gnu powerpc64le-linux-gnu
+                   s390x-linux-gnu x86_64-darwin arm64-darwin]
     map = Teptris.minors_map(platforms)
     platforms.each do |p|
       entry = map.split.find { |row| row.start_with?("#{p}:") }

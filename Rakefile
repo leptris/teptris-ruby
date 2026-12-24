@@ -186,14 +186,14 @@ platforms = %w[
   x64-mingw32
   x64-mingw-ucrt
   aarch64-mingw-ucrt
-  x86_64-linux
+  x86_64-linux-gnu
   x86_64-linux-musl
-  aarch64-linux
+  aarch64-linux-gnu
   aarch64-linux-musl
-  arm-linux
+  arm-linux-gnu
   arm-linux-musl
-  powerpc64le-linux
-  s390x-linux
+  powerpc64le-linux-gnu
+  s390x-linux-gnu
   s390x-linux-musl
   x86_64-darwin
   arm64-darwin
