@@ -10,10 +10,15 @@ ledger/plan, live in the engine's
 
 ## Operating laws (this binding)
 
-- Version = `{engine version}.{binding iteration}` (current: 0.3.39.2 =
-  engine 0.3.39, iteration 2). The engine pin is
+- Version = `{engine version}.{binding iteration}` (current: 0.3.39.3 =
+  engine 0.3.39, iteration 3). The engine pin is
   `LIBTEPTRIS_VERSION` in the `Rakefile` — **a version bump moves the
   pin in the same PR**.
+- glibc platform gems publish as `*-linux-gnu` (`x86_64-linux-gnu`,
+  `aarch64-linux-gnu`, `arm-linux-gnu`, `powerpc64le-linux-gnu`,
+  `s390x-linux-gnu`): a bare `-linux` platform also matches musl
+  locals in rubygems' `Gem::Platform#===`, so musl resolution picked
+  the glibc gem.
 - Runtime dependency: `yeptris` (the family's YAML+JSON engine). Schema
   violations JSON is read with `Yeptris::JSON` (no `json` gem); it
   loads at require time — Kernel#require cannot run in a non-main

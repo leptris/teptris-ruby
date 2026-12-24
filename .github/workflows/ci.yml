@@ -160,8 +160,8 @@ jobs:
               apt-get install -y --no-install-recommends \
                 build-essential cmake curl ca-certificates ruby-full ruby-dev >/dev/null
               gem install rake --no-document
-              TEPTRIS_PGO=0 rake gem:native:arm-linux
-              gem install pkg/teptris-*arm-linux.gem --no-document
+              TEPTRIS_PGO=0 rake gem:native:arm-linux-gnu
+              gem install pkg/teptris-*-arm-linux-gnu.gem --no-document
               ruby scripts/roundtrip_assertions.rb
             '
 

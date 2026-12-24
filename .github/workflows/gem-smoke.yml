@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, platform: x86_64-linux }
+          - { os: ubuntu-latest, platform: x86_64-linux-gnu }
           - { os: macos-latest,  platform: arm64-darwin }
     steps:
       - uses: actions/checkout@v7
@@ -74,9 +74,9 @@ jobs:
           # the emulated gems are now fat (3.3/3.4/4.0): smoke in the
           # matching official ruby image - the old ubuntu:24.04 +
           # apt-ruby-3.2 legs could not even load the 3.3+ fat exts
-          - { os: ubuntu-latest,    platform: arm-linux,            image: "ruby:3.4",             qemu: linux/arm/v7 }
-          - { os: ubuntu-latest,    platform: powerpc64le-linux,    image: "ruby:4.0",             qemu: linux/ppc64le }
-          - { os: ubuntu-latest,    platform: s390x-linux,          image: "ruby:3.4",             qemu: linux/s390x }
+          - { os: ubuntu-latest,    platform: arm-linux-gnu,        image: "ruby:3.4",             qemu: linux/arm/v7 }
+          - { os: ubuntu-latest,    platform: powerpc64le-linux-gnu, image: "ruby:4.0",             qemu: linux/ppc64le }
+          - { os: ubuntu-latest,    platform: s390x-linux-gnu,      image: "ruby:3.4",             qemu: linux/s390x }
           - { os: ubuntu-latest,    platform: s390x-linux-musl,     image: "ruby:3.3-alpine",      qemu: linux/s390x }
     steps:
       - uses: actions/checkout@v7
@@ -149,9 +149,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest,  platform: x86_64-linux,  ruby: '3.3' }
-          - { os: ubuntu-latest,  platform: x86_64-linux,  ruby: '3.4' }
-          - { os: ubuntu-latest,  platform: x86_64-linux,  ruby: '4.0' }
+          - { os: ubuntu-latest,  platform: x86_64-linux-gnu,  ruby: '3.3' }
+          - { os: ubuntu-latest,  platform: x86_64-linux-gnu,  ruby: '3.4' }
+          - { os: ubuntu-latest,  platform: x86_64-linux-gnu,  ruby: '4.0' }
           - { os: macos-latest,   platform: arm64-darwin,  ruby: '3.4' }
           - { os: macos-latest,   platform: arm64-darwin,  ruby: '4.0' }
           - { os: macos-15-intel, platform: x86_64-darwin, ruby: '3.4' }
