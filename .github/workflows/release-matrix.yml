@@ -151,6 +151,18 @@ jobs:
           for v in $MINORS; do
             FIRST_MINOR="${{ matrix.first_minor || '3.3' }}"
             [ "$v" = "$FIRST_MINOR" ] && continue   # built by rake above
+            # 4.1 is compiled by a 4.1 interpreter in the step below,
+            # never renamed out of this cell's first-minor toolchain:
+            # rb_data_type_t grew handle_weak_references in 4.1, so
+            # parent/data/flags sit at new offsets and a 3.3-compiled
+            # ext puts RUBY_TYPED_FREE_IMMEDIATELY where 4.1 no longer
+            # reads flags. 4.1's typed_data_zalloc_in then raises
+            # "Embeddable TypedData must be freed immediately" from
+            # every TypedData_Make_Struct call (32 spec failures on
+            # 4.1.0 final with a 3.3-built bundle, 0 with a 4.1-built
+            # one). 3.4 and 4.0 keep the shortcut: their layout is
+            # still the 3.3 one.
+            [ "$v" = "4.1" ] && continue
             ( cd ext/teptris_ext \
               && rm -f Makefile native_*.so native_*.bundle ./*.o && rm -rf teptris \
               && TEPTRIS_BUNDLE_MINOR="$(echo "$v" | tr '.' '_')" \
@@ -160,6 +172,42 @@ jobs:
             mkdir -p lib/teptris
             cp ext/teptris_ext/native_* lib/teptris/
           done
+          find lib/teptris -mindepth 1 -maxdepth 1 -ls
+
+      # The 4.1 bundle comes from 4.1 headers (the yeptris-ruby and
+      # leptris-ruby per-minor shape): the same engine archive as the
+      # loop above, only the compiling ruby differs. No
+      # continue-on-error here — a cell that cannot build its 4.1 ext
+      # must fail in place; assemble-fat's per-minor gate would catch
+      # the missing bundle later, but the failure is cheaper to read
+      # where it happens.
+      - uses: ruby/setup-ruby@v1
+        if: runner.os != 'Windows'
+        with:
+          ruby-version: '4.1'
+          bundler-cache: false
+      - name: Build the 4.1 ext with a 4.1 interpreter (unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -eux
+          ROOT="$PWD"
+          ENG="tmp/libteptris-${ENGINE_VER}"
+          test -f "$ENG/src/libteptris.a" || { ls -la "$ENG/src" || true; echo "::error::engine archive not found at $ENG/src"; exit 1; }
+          ruby -v
+          cd ext/teptris_ext
+          rm -f Makefile native_*.so native_*.bundle ./*.o && rm -rf teptris native_*.dSYM
+          ruby extconf.rb --with-teptris-libdir="$ROOT/$ENG/src" \
+                          --with-teptris-include="$ROOT/$ENG/src/include"
+          make
+          cd "$ROOT"
+          mkdir -p lib/teptris
+          # the FILE only: ruby 4.1's make also links a native_4_1.bundle.dSYM
+          # directory (3.3/4.0 did not), and `cp native_4_1.*` would hit it
+          # and die under set -e — or, worse, ship it inside the gem
+          cp ext/teptris_ext/native_4_1.so lib/teptris/ 2>/dev/null || \
+            cp ext/teptris_ext/native_4_1.bundle lib/teptris/
+          ls -la lib/teptris/
           find lib/teptris -mindepth 1 -maxdepth 1 -ls
 
       # windows per-minor sequential setup (EEXIST-safe)
@@ -304,7 +352,7 @@ jobs:
           set -eux
           for plat in ${{ matrix.platforms }}; do
             # wipe any earlier platform's exts — no cross-gem leaks
-            rm -rf lib/teptris/3.* lib/teptris/4.0 lib/teptris/native_* lib/teptris/*.so lib/teptris/*.bundle 2>/dev/null || true
+            rm -rf lib/teptris/3.* lib/teptris/4.* lib/teptris/native_* lib/teptris/*.so lib/teptris/*.bundle 2>/dev/null || true
             pattern="ext-${plat}"
             if echo "$plat" | grep -q musl; then pattern="muslext-${plat}"; fi
             gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts" > /dev/null 2>&1 || true
@@ -410,15 +458,23 @@ jobs:
           MINORS: ${{ matrix.minors }}
         run: |
           for v in $MINORS; do
+            # 4.1 GA: no stable ruby:4.1-* tags on Docker Hub yet — the
+            # rc image is the same 4.1 ABI (the leptris-ruby pattern).
+            img="ruby:${v}-alpine"
+            if [ "$v" = "4.1" ]; then img="${img/ruby:4.1-/ruby:4.1-rc-}"; fi
             docker run --rm \
               -v "${PWD}:/work" \
               -w /work \
-              "ruby:${v}-alpine" sh -c '
+              "$img" sh -c '
                 set -eux
-                apk add --no-cache build-base bash curl ca-certificates git cmake make gcc g++ python3
+                apk add --no-cache build-base linux-headers bash curl ca-certificates git cmake make gcc g++ python3
                 git config --global --add safe.directory /work
-                bundle install --jobs 4 --retry 3
-                bundle exec rake compile
+                # rake only (the build-qemu pattern): a bundle install
+                # here reuses the previous minor'"'"'s Gemfile.lock, drags
+                # Bundler 2.5 under the newer ruby, and on 4.1 builds ffi
+                # from source (its prebuilt gems stop at < 4.1.dev)
+                gem install rake --no-document
+                rake compile
               '
           done
           ls -la lib/teptris/native_*.so
@@ -453,7 +509,7 @@ jobs:
             ruby:3.3-alpine sh -c '
               set -eux
               # python3: the PGO stage generates the training corpus
-              apk add --no-cache build-base bash curl ca-certificates git cmake make gcc g++ python3
+              apk add --no-cache build-base linux-headers bash curl ca-certificates git cmake make gcc g++ python3
               git config --global --add safe.directory /work
               # no bundle install here: on a musl local with no native
               # gem (s390x) bundler would compile yeptris from source
@@ -509,10 +565,17 @@ jobs:
         run: |
           set -eux
           for v in $MINORS_DEFAULT; do
+            # 4.1 GA: docker-library publishes no stable ruby:4.1 tags
+            # yet (plain, -bookworm or -alpine); the rc image is the same
+            # 4.1 ABI. s390x rides the plain (trixie) tags.
+            case "$v" in
+              4.1) img="ruby:4.1-rc${{ matrix.distro }}" ;;
+              *)   img="ruby:${v}${{ matrix.distro }}" ;;
+            esac
             docker run --rm --platform "${{ matrix.qemu }}" \
               -v "${PWD}:/work" -w /work \
               -e TEPTRIS_PGO=0 \
-              "ruby:${v}${{ matrix.distro }}" bash -c '
+              "$img" bash -c '
                 set -eux
                 apt-get update -qq
                 apt-get install -y --no-install-recommends cmake make gcc g++ git python3 curl ca-certificates >/dev/null
@@ -638,10 +701,16 @@ jobs:
               ruby scripts/gem_verify.rb"
           }
           for v in $MINORS_DEFAULT; do
-            verify "ruby:${v}-bookworm" "pkg/teptris-*-x86_64-linux-gnu.gem" \
+            img_gnu="ruby:${v}-bookworm"; img_musl="ruby:${v}-alpine"
+            # 4.1 GA: no stable ruby:4.1-* tags yet; the rc image is
+            # the same 4.1 ABI
+            if [ "$v" = "4.1" ]; then img_gnu="ruby:4.1-rc-bookworm"; img_musl="ruby:4.1-rc-alpine"; fi
+            verify "$img_gnu" "pkg/teptris-*-x86_64-linux-gnu.gem" \
               "apt-get update -qq >/dev/null && apt-get install -y -qq make gcc g++ cmake >/dev/null"
-            verify "ruby:${v}-alpine" "pkg/teptris-*-x86_64-linux-musl.gem" \
-              "apk add --no-cache build-base make gcc g++ cmake >/dev/null" \
+            # linux-headers: on 4.1 ffi builds from source (its prebuilt
+            # gems stop at < 4.1.dev) and libffi includes <linux/limits.h>
+            verify "$img_musl" "pkg/teptris-*-x86_64-linux-musl.gem" \
+              "apk add --no-cache build-base make gcc g++ cmake linux-headers >/dev/null" \
               "x86_64-linux-musl"
           done
           docker run --rm -v "$PWD:/w" -w /w ruby:3.3-bookworm sh -c '
@@ -660,7 +729,10 @@ jobs:
           cat > vcell.sh <<'SH'
           set -eux
           gem="$1"
-          gem install "$gem" --force --no-document
+          # no --force: it bypasses required_ruby_version, and under 4.1
+          # that pulls ffi's prebuilt platform gem (capped < 4.1.dev, no
+          # 4.1/ffi_c) instead of building ffi from source
+          gem install "$gem" --no-document
           ruby scripts/gem_verify.rb
           gem uninstall teptris -a -x --force || true
           SH
@@ -694,6 +766,20 @@ jobs:
         continue-on-error: true
       - name: verify 4.0
         if: matrix.kind != 'linux-all' && matrix.kind != 'windows-arm'
+        shell: bash
+        run: |
+          gem=$(ls pkg/teptris-*-${{ matrix.suffix }}.gem)
+          bash ./vcell.sh "$gem"
+
+      # 4.1: the unix fat gems carry native_4_1; the Windows gems stay
+      # at 4.0 (no setup-ruby 4.1 Windows build yet), so only the darwin
+      # cells verify it here
+      - uses: ruby/setup-ruby@v1
+        if: matrix.kind == 'darwin-arm' || matrix.kind == 'darwin-x64'
+        with: { ruby-version: '4.1', bundler-cache: false }
+        continue-on-error: true
+      - name: verify 4.1
+        if: matrix.kind == 'darwin-arm' || matrix.kind == 'darwin-x64'
         shell: bash
         run: |
           gem=$(ls pkg/teptris-*-${{ matrix.suffix }}.gem)

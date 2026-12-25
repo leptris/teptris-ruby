@@ -7,13 +7,15 @@ module Teptris
   # values and runtime lookups from it, and CI's doctrine gate
   # asserts no inlined list drifts from it. Never inline a minor
   # list in a workflow; add it here.
-  DEFAULT_MINORS = %w[3.3 3.4 4.0].freeze
+  DEFAULT_MINORS = %w[3.3 3.4 4.0 4.1].freeze
 
   # Platforms whose minor set differs from DEFAULT_MINORS. The
   # windows legacy-DLL ladder (a PE DLL binds its build Ruby's
   # runtime, so mingw32 carries the 3.0-4.0 ladder), the arm64 ucrt
   # pair, and the emulated musl tiers' single-minor policy (qemu
-  # training costs minutes; one gem beats none).
+  # training costs minutes; one gem beats none). The Windows ucrt
+  # sets stop at 4.0: ruby/setup-ruby has no Windows 4.1 build yet
+  # (the 4.1 native bundles ship for the unix platforms only).
   MINORS_BY_PLATFORM = {
     "x64-mingw32" => %w[3.0],
     "x64-mingw-ucrt" => %w[3.1 3.2 3.3 3.4 4.0],

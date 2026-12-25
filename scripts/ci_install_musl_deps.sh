@@ -16,6 +16,12 @@ deps=/tmp/teptris-deps
 mkdir -p "$deps"
 cd "$deps"
 
+# ffi's prebuilt gems stop at `required_ruby_version < 4.1.dev`: from
+# 4.1 on, ffi builds from source (the image must carry gcc and
+# linux-headers — libffi includes <linux/limits.h>)
+ruby_minor="$(ruby -e 'print RUBY_VERSION.split(".")[0, 2].join(".")')"
+ffi_from_source="$(printf '%s\n' "$ruby_minor" | awk -F. '{ print ($1 * 100 + $2 >= 401) }')"
+
 case "$platform" in
   x86_64-linux-musl)
     yeptris_platform=x86_64-linux-musl
@@ -36,8 +42,12 @@ esac
 
 if [ -n "$yeptris_platform" ]; then
   gem fetch yeptris --platform "$yeptris_platform"
-  gem fetch ffi --platform "$ffi_platform"
-  gem install ./ffi-*.gem --local --no-document
+  if [ "$ffi_from_source" = "1" ]; then
+    gem install ffi --no-document
+  else
+    gem fetch ffi --platform "$ffi_platform"
+    gem install ./ffi-*.gem --local --no-document
+  fi
   gem install ./yeptris-*.gem --local --no-document
 else
   # the version constraint mirrors teptris.gemspec

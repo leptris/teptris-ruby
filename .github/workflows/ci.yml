@@ -16,15 +16,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # full 3.3/3.4/4.0 series on the three primary OSes; one
+        # full 3.3/3.4/4.0 series on the three primary OSes plus 4.1
+        # on linux/macos (ruby/setup-ruby has no Windows 4.1 build yet); one
         # minor each on the secondary arches to bound runner time
         include:
           - { os: ubuntu-latest,    ruby-version: '3.3' }
           - { os: ubuntu-latest,    ruby-version: '3.4' }
           - { os: ubuntu-latest,    ruby-version: '4.0' }
+          - { os: ubuntu-latest,    ruby-version: '4.1' }
           - { os: macos-latest,     ruby-version: '3.3' }
           - { os: macos-latest,     ruby-version: '3.4' }
           - { os: macos-latest,     ruby-version: '4.0' }
+          - { os: macos-latest,     ruby-version: '4.1' }
           - { os: windows-latest,   ruby-version: '3.3' }
           - { os: windows-latest,   ruby-version: '3.4' }
           - { os: windows-latest,   ruby-version: '4.0' }

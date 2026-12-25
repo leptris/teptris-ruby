@@ -70,13 +70,22 @@ jobs:
           - { os: ubuntu-latest,    platform: x86_64-linux-musl,    image: "ruby:3.4-alpine",      qemu: "" }
           - { os: ubuntu-latest,    platform: x86_64-linux-musl,    image: "ruby:4.0-alpine",      qemu: "" }
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:3.4-alpine",      qemu: "" }
+          - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:3.4-alpine",      qemu: "" }
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:4.0-alpine",      qemu: "" }
-          # the emulated gems are now fat (3.3/3.4/4.0): smoke in the
+          # 4.1 legs ride the rc images until Docker Hub publishes the
+          # stable ruby:4.1-* tags (same 4.1 ABI; ffi builds from source
+          # there — its prebuilt gems stop at < 4.1.dev)
+          - { os: ubuntu-latest,    platform: x86_64-linux-musl,    image: "ruby:4.1-rc-alpine",   qemu: "" }
+          - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:4.1-rc-alpine",   qemu: "" }
+          # the emulated gems are now fat (3.3/3.4/4.0/4.1): smoke in the
           # matching official ruby image - the old ubuntu:24.04 +
           # apt-ruby-3.2 legs could not even load the 3.3+ fat exts
           - { os: ubuntu-latest,    platform: arm-linux-gnu,        image: "ruby:3.4",             qemu: linux/arm/v7 }
+          - { os: ubuntu-latest,    platform: arm-linux-gnu,        image: "ruby:4.1-rc-bookworm", qemu: linux/arm/v7 }
           - { os: ubuntu-latest,    platform: powerpc64le-linux-gnu, image: "ruby:4.0",             qemu: linux/ppc64le }
+          - { os: ubuntu-latest,    platform: powerpc64le-linux-gnu, image: "ruby:4.1-rc-bookworm", qemu: linux/ppc64le }
           - { os: ubuntu-latest,    platform: s390x-linux-gnu,      image: "ruby:3.4",             qemu: linux/s390x }
+          - { os: ubuntu-latest,    platform: s390x-linux-gnu,      image: "ruby:4.1-rc",          qemu: linux/s390x }
           - { os: ubuntu-latest,    platform: s390x-linux-musl,     image: "ruby:3.3-alpine",      qemu: linux/s390x }
     steps:
       - uses: actions/checkout@v7
@@ -99,13 +108,18 @@ jobs:
             # ruby:3.3-alpine ships ruby+rubygems (source-built); the
             # split ruby-* packages do not exist in its repos
             *alpine)
+              SETUP=":"
+              case "$IMAGE" in
+                *4.1*)
+                  # 4.1: ffi builds from source (its prebuilt gems stop
+                  # at < 4.1.dev) and libffi includes <linux/limits.h>
+                  SETUP="apk add --no-cache build-base linux-headers" ;;
+              esac
               if [ "$PLATFORM" = "s390x-linux-musl" ]; then
                 # no native yeptris/ffi gem: both build from source
                 # (ffi's bundled libffi includes <linux/limits.h>:
                 # alpine needs linux-headers beside build-base)
                 SETUP="apk add --no-cache build-base cmake linux-headers"
-              else
-                SETUP=":"
               fi ;;
             *)       SETUP="apt-get update -qq && apt-get install -y --no-install-recommends ruby-full ruby-dev" ;;
           esac
@@ -152,9 +166,12 @@ jobs:
           - { os: ubuntu-latest,  platform: x86_64-linux-gnu,  ruby: '3.3' }
           - { os: ubuntu-latest,  platform: x86_64-linux-gnu,  ruby: '3.4' }
           - { os: ubuntu-latest,  platform: x86_64-linux-gnu,  ruby: '4.0' }
+          - { os: ubuntu-latest,  platform: x86_64-linux-gnu,  ruby: '4.1' }
           - { os: macos-latest,   platform: arm64-darwin,  ruby: '3.4' }
           - { os: macos-latest,   platform: arm64-darwin,  ruby: '4.0' }
+          - { os: macos-latest,   platform: arm64-darwin,  ruby: '4.1' }
           - { os: macos-15-intel, platform: x86_64-darwin, ruby: '3.4' }
+          - { os: macos-15-intel, platform: x86_64-darwin, ruby: '4.1' }
     steps:
       - uses: actions/checkout@v7
 
