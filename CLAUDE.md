@@ -19,6 +19,25 @@ ledger/plan, live in the engine's
   `s390x-linux-gnu`): a bare `-linux` platform also matches musl
   locals in rubygems' `Gem::Platform#===`, so musl resolution picked
   the glibc gem.
+- A new Ruby minor's ext is compiled by ITS OWN interpreter in the
+  `build` job, never by renaming a first-minor build
+  (`TEPTRIS_BUNDLE_MINOR`): `rb_data_type_t` changed layout in 4.1 and
+  a 3.3-compiled `native_4_1` raised "Embeddable TypedData must be
+  freed immediately" / segfaulted at exit while `TOML.load` looked
+  healthy.
+- Verify every 4.1 ext on the runtime kind that compiled it.
+  `ruby/setup-ruby` `4.1` is 4.1.0 final (v1.350.0) and compiles the
+  gnu/darwin exts from GA headers (no `ruby_abi_version`); the musl and
+  qemu cells compile inside `ruby:4.1-rc*` (4.1.0-preview2 — dev builds
+  whose `RUBY_DLN_CHECK_ABI` rejects GA-compiled exts). So the gnu 4.1
+  gem verifies on the host GA runtime and the musl/qemu 4.1 exts
+  verify/smoke inside the rc images that built them. Docker Hub's
+  stable `ruby:4.1` tags are blocked on Ruby 4.1.0 not compiling on
+  Alpine (docker-library/ruby#541); when they land, the rc mappings go
+  and both verifies move into `ruby:4.1-bookworm`/`-alpine`. Never
+  `gem install --force` in a verify cell: it bypasses
+  `required_ruby_version` and on 4.1 pulls ffi's ineligible prebuilt
+  gem (no `4.1/ffi_c`).
 - Runtime dependency: `yeptris` (the family's YAML+JSON engine). Schema
   violations JSON is read with `Yeptris::JSON` (no `json` gem); it
   loads at require time — Kernel#require cannot run in a non-main
