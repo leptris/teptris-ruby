@@ -729,7 +729,10 @@ jobs:
           cat > vcell.sh <<'SH'
           set -eux
           gem="$1"
-          gem install "$gem" --force --no-document
+          # no --force: it bypasses required_ruby_version, and under 4.1
+          # that pulls ffi's prebuilt platform gem (capped < 4.1.dev, no
+          # 4.1/ffi_c) instead of building ffi from source
+          gem install "$gem" --no-document
           ruby scripts/gem_verify.rb
           gem uninstall teptris -a -x --force || true
           SH
