@@ -26,7 +26,9 @@ ledger/plan, live in the engine's
   freed immediately" / segfaulted at exit while `TOML.load` looked
   healthy.
 - Verify every 4.1 ext on the runtime kind that compiled it.
-  `ruby/setup-ruby` `4.1` is 4.1.0 final (v1.350.0) and compiles the
+  `ruby/setup-ruby` `4.1` is 4.1.0 final (host builds since v1.350.0;
+  v1.351.0's Windows 4.1.0 is mswin only — rubyinstaller2 has no
+  4.1.0, so the ucrt Windows gems stay at 4.0) and compiles the
   gnu/darwin exts from GA headers (no `ruby_abi_version`); the musl and
   qemu cells compile inside `ruby:4.1-rc*` (4.1.0-preview2 — dev builds
   whose `RUBY_DLN_CHECK_ABI` rejects GA-compiled exts). So the gnu 4.1
@@ -38,6 +40,9 @@ ledger/plan, live in the engine's
   `gem install --force` in a verify cell: it bypasses
   `required_ruby_version` and on 4.1 pulls ffi's ineligible prebuilt
   gem (no `4.1/ffi_c`).
+- Keep `ruby/setup-ruby` at the floating `@v1` tag — never pin it to a
+  version or a SHA (owner rule: `@v1` tracks the newest ruby list,
+  e.g. 4.1.0 the day it shipped).
 - Runtime dependency: `yeptris` (the family's YAML+JSON engine). Schema
   violations JSON is read with `Yeptris::JSON` (no `json` gem); it
   loads at require time — Kernel#require cannot run in a non-main

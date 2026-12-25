@@ -818,10 +818,11 @@ jobs:
           bash ./vcell.sh "$gem"
 
       # 4.1: the unix fat gems carry native_4_1; the Windows gems stay
-      # at 4.0 (no setup-ruby 4.1 Windows build yet — rubyinstaller2 has
-      # no 4.1.0). setup-ruby `4.1` is 4.1.0 FINAL since v1.350.0 — the
-      # same toolchain the build job compiled the darwin 4.1 ext with,
-      # so these cells verify the GA-compiled bundle on its GA runtime.
+      # at 4.0 (no Windows 4.1 mingw-ucrt build yet — rubyinstaller2
+      # has no 4.1.0; setup-ruby's Windows 4.1 is the mswin build).
+      # setup-ruby `4.1` is 4.1.0 FINAL since v1.350.0 — the same
+      # toolchain the build job compiled the darwin 4.1 ext with, so
+      # these cells verify the GA-compiled bundle on its GA runtime.
       # No continue-on-error: a failed setup would quietly re-verify
       # the 4.0 ruby instead.
       - uses: ruby/setup-ruby@v1
