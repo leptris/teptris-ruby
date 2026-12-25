@@ -75,8 +75,9 @@ static, self-contained)
 
 A native extension binds the Ruby minor that built it, so the fat
 gems ship one extension per minor under `lib/teptris/<minor>/` and
-the loader picks yours. On a minor a platform gem does not carry,
-the LoadError names the remedy: install the source gem (`gem
+the loader picks yours. On a minor a platform gem does not carry
+(Windows Ruby 4.1 today: no Windows 4.1 build in ruby/setup-ruby
+yet), the LoadError names the remedy: install the source gem (`gem
 install teptris --platform ruby`), which compiles the vendored
 engine at install.
 
@@ -90,7 +91,10 @@ The gem's one runtime dependency is `yeptris` (the family's YAML+JSON
 engine): schema validation reads its violations JSON through
 `Yeptris::JSON` — no `json` gem. Every platform above has a yeptris
 gem except `s390x-linux-musl`, where yeptris and `ffi` build from
-source at install (a C compiler and cmake are required there).
+source at install (a C compiler and cmake are required there). On
+Ruby 4.1+ `ffi` builds from source on every platform (its prebuilt
+gems stop at `required_ruby_version < 4.1.dev`), so a C compiler is
+required there as well.
 
 The published-gem smoke lane installs each Windows fat gem from
 rubygems on every released Ruby and round-trips it; mingw and darwin

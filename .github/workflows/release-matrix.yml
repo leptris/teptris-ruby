@@ -421,8 +421,12 @@ jobs:
                 set -eux
                 apk add --no-cache build-base linux-headers bash curl ca-certificates git cmake make gcc g++ python3
                 git config --global --add safe.directory /work
-                bundle install --jobs 4 --retry 3
-                bundle exec rake compile
+                # rake only (the build-qemu pattern): a bundle install
+                # here reuses the previous minor'"'"'s Gemfile.lock, drags
+                # Bundler 2.5 under the newer ruby, and on 4.1 builds ffi
+                # from source (its prebuilt gems stop at < 4.1.dev)
+                gem install rake --no-document
+                rake compile
               '
           done
           ls -la lib/teptris/native_*.so
@@ -652,8 +656,10 @@ jobs:
             if [ "$v" = "4.1" ]; then img_gnu="ruby:4.1-rc-bookworm"; img_musl="ruby:4.1-rc-alpine"; fi
             verify "$img_gnu" "pkg/teptris-*-x86_64-linux-gnu.gem" \
               "apt-get update -qq >/dev/null && apt-get install -y -qq make gcc g++ cmake >/dev/null"
+            # linux-headers: on 4.1 ffi builds from source (its prebuilt
+            # gems stop at < 4.1.dev) and libffi includes <linux/limits.h>
             verify "$img_musl" "pkg/teptris-*-x86_64-linux-musl.gem" \
-              "apk add --no-cache build-base make gcc g++ cmake >/dev/null" \
+              "apk add --no-cache build-base make gcc g++ cmake linux-headers >/dev/null" \
               "x86_64-linux-musl"
           done
           docker run --rm -v "$PWD:/w" -w /w ruby:3.3-bookworm sh -c '
@@ -706,6 +712,20 @@ jobs:
         continue-on-error: true
       - name: verify 4.0
         if: matrix.kind != 'linux-all' && matrix.kind != 'windows-arm'
+        shell: bash
+        run: |
+          gem=$(ls pkg/teptris-*-${{ matrix.suffix }}.gem)
+          bash ./vcell.sh "$gem"
+
+      # 4.1: the unix fat gems carry native_4_1; the Windows gems stay
+      # at 4.0 (no setup-ruby 4.1 Windows build yet), so only the darwin
+      # cells verify it here
+      - uses: ruby/setup-ruby@v1
+        if: matrix.kind == 'darwin-arm' || matrix.kind == 'darwin-x64'
+        with: { ruby-version: '4.1', bundler-cache: false }
+        continue-on-error: true
+      - name: verify 4.1
+        if: matrix.kind == 'darwin-arm' || matrix.kind == 'darwin-x64'
         shell: bash
         run: |
           gem=$(ls pkg/teptris-*-${{ matrix.suffix }}.gem)

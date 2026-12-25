@@ -12,13 +12,14 @@ jobs:
   bench:
     # 3.4 = the recorded-dead-end control (segfaulting yield(move:),
     # wedging copy-transfer, sequential-fastest); 4.0 = the recheck
-    # cell - the ledger's explicit "recheck when CRuby stabilizes".
+    # cell - the ledger's explicit "recheck when CRuby stabilizes";
+    # 4.1 = the Ractor-local-GC recheck cell.
     name: ractor tier (ruby ${{ matrix.ruby-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        ruby-version: ['3.4', '4.0']
+        ruby-version: ['3.4', '4.0', '4.1']
     steps:
       - uses: actions/checkout@v7
       - name: Checkout libteptris (bench corpus)
