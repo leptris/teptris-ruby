@@ -517,10 +517,13 @@ jobs:
         run: |
           set -eux
           for v in $MINORS_DEFAULT; do
-            img="ruby:${v}${{ matrix.distro }}"
-            # 4.1 GA: no stable ruby:4.1-* tags yet; the rc image is
-            # the same 4.1 ABI
-            if [ "$v" = "4.1" ]; then img="${img/ruby:4.1-/ruby:4.1-rc-}"; fi
+            # 4.1 GA: docker-library publishes no stable ruby:4.1 tags
+            # yet (plain, -bookworm or -alpine); the rc image is the same
+            # 4.1 ABI. s390x rides the plain (trixie) tags.
+            case "$v" in
+              4.1) img="ruby:4.1-rc${{ matrix.distro }}" ;;
+              *)   img="ruby:${v}${{ matrix.distro }}" ;;
+            esac
             docker run --rm --platform "${{ matrix.qemu }}" \
               -v "${PWD}:/work" -w /work \
               -e TEPTRIS_PGO=0 \
