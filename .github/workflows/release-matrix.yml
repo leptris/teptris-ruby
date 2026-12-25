@@ -151,6 +151,18 @@ jobs:
           for v in $MINORS; do
             FIRST_MINOR="${{ matrix.first_minor || '3.3' }}"
             [ "$v" = "$FIRST_MINOR" ] && continue   # built by rake above
+            # 4.1 is compiled by a 4.1 interpreter in the step below,
+            # never renamed out of this cell's first-minor toolchain:
+            # rb_data_type_t grew handle_weak_references in 4.1, so
+            # parent/data/flags sit at new offsets and a 3.3-compiled
+            # ext puts RUBY_TYPED_FREE_IMMEDIATELY where 4.1 no longer
+            # reads flags. 4.1's typed_data_zalloc_in then raises
+            # "Embeddable TypedData must be freed immediately" from
+            # every TypedData_Make_Struct call (32 spec failures on
+            # 4.1.0 final with a 3.3-built bundle, 0 with a 4.1-built
+            # one). 3.4 and 4.0 keep the shortcut: their layout is
+            # still the 3.3 one.
+            [ "$v" = "4.1" ] && continue
             ( cd ext/teptris_ext \
               && rm -f Makefile native_*.so native_*.bundle ./*.o && rm -rf teptris \
               && TEPTRIS_BUNDLE_MINOR="$(echo "$v" | tr '.' '_')" \
@@ -160,6 +172,37 @@ jobs:
             mkdir -p lib/teptris
             cp ext/teptris_ext/native_* lib/teptris/
           done
+          find lib/teptris -mindepth 1 -maxdepth 1 -ls
+
+      # The 4.1 bundle comes from 4.1 headers (the yeptris-ruby and
+      # leptris-ruby per-minor shape): the same engine archive as the
+      # loop above, only the compiling ruby differs. No
+      # continue-on-error here — a cell that cannot build its 4.1 ext
+      # must fail in place; assemble-fat's per-minor gate would catch
+      # the missing bundle later, but the failure is cheaper to read
+      # where it happens.
+      - uses: ruby/setup-ruby@v1
+        if: runner.os != 'Windows'
+        with:
+          ruby-version: '4.1'
+          bundler-cache: false
+      - name: Build the 4.1 ext with a 4.1 interpreter (unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -eux
+          ROOT="$PWD"
+          ENG="tmp/libteptris-${ENGINE_VER}"
+          test -f "$ENG/src/libteptris.a" || { ls -la "$ENG/src" || true; echo "::error::engine archive not found at $ENG/src"; exit 1; }
+          ruby -v
+          cd ext/teptris_ext
+          rm -f Makefile native_*.so native_*.bundle ./*.o && rm -rf teptris
+          ruby extconf.rb --with-teptris-libdir="$ROOT/$ENG/src" \
+                          --with-teptris-include="$ROOT/$ENG/src/include"
+          make
+          cd "$ROOT"
+          mkdir -p lib/teptris
+          cp ext/teptris_ext/native_4_1.* lib/teptris/
           find lib/teptris -mindepth 1 -maxdepth 1 -ls
 
       # windows per-minor sequential setup (EEXIST-safe)
