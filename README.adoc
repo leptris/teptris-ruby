@@ -61,16 +61,16 @@ static, self-contained)
 |===
 |Platform gem | Ruby | Notes
 
-|x86_64-linux-gnu, aarch64-linux-gnu (fat) | 3.3–4.0 | one ext per minor; GLIBC >= 2.14 (x86_64) / 2.17 (aarch64)
-|x86_64-linux-musl, aarch64-linux-musl (fat) | 3.3–4.0 | one ext per minor; built in Alpine containers
+|x86_64-linux-gnu, aarch64-linux-gnu (fat) | 3.3–4.1 | one ext per minor; GLIBC >= 2.14 (x86_64) / 2.17 (aarch64)
+|x86_64-linux-musl, aarch64-linux-musl (fat) | 3.3–4.1 | one ext per minor; built in Alpine containers
 |arm-linux-gnu, arm-linux-musl | 3.3 | 32-bit ARM; qemu-emulated build (no PGO), single minor
-|powerpc64le-linux-gnu, s390x-linux-gnu (fat) | 3.3–4.0 | big-endian servers; qemu-emulated builds (no PGO)
+|powerpc64le-linux-gnu, s390x-linux-gnu (fat) | 3.3–4.1 | big-endian servers; qemu-emulated builds (no PGO)
 |s390x-linux-musl | 3.3 | Alpine on IBM Z; qemu-emulated (no PGO), single minor (alpine 3.4+/4.0 s390x images not published)
-|x86_64-darwin, arm64-darwin (fat) | 3.3–4.0 | one ext per minor; macOS >= 11.0
+|x86_64-darwin, arm64-darwin (fat) | 3.3–4.1 | one ext per minor; macOS >= 11.0
 |x64-mingw32 (fat) | 3.0 | msvcrt-era RubyInstaller
 |x64-mingw-ucrt (fat) | 3.1–4.0 | one ext per Ruby minor
 |aarch64-mingw-ucrt (fat) | 3.4–4.0 | RubyInstaller ARM64 builds
-|ruby (source) | 3.0–4.0 | everything else — including 3.0–3.2 on fat platforms and any minor on the emulated tier; compiles at install
+|ruby (source) | 3.0–4.1 | everything else — including 3.0–3.2 on fat platforms and any minor on the emulated tier; compiles at install
 |===
 
 A native extension binds the Ruby minor that built it, so the fat
