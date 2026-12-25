@@ -14,8 +14,10 @@ module Teptris
   # runtime, so mingw32 carries the 3.0-4.0 ladder), the arm64 ucrt
   # pair, and the emulated musl tiers' single-minor policy (qemu
   # training costs minutes; one gem beats none). The Windows ucrt
-  # sets stop at 4.0: ruby/setup-ruby has no Windows 4.1 build yet
-  # (the 4.1 native bundles ship for the unix platforms only).
+  # sets stop at 4.0: there is no Windows 4.1 mingw-ucrt build yet
+  # (setup-ruby v1.351.0 added only the mswin 4.1.0 build, which the
+  # ucrt gems cannot use; the 4.1 native bundles ship for the unix
+  # platforms only).
   MINORS_BY_PLATFORM = {
     "x64-mingw32" => %w[3.0],
     "x64-mingw-ucrt" => %w[3.1 3.2 3.3 3.4 4.0],
