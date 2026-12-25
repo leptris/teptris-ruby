@@ -176,7 +176,12 @@ jobs:
 
       # The 4.1 bundle comes from 4.1 headers (the yeptris-ruby and
       # leptris-ruby per-minor shape): the same engine archive as the
-      # loop above, only the compiling ruby differs. No
+      # loop above, only the compiling ruby differs. `4.1` resolves to
+      # 4.1.0 final since ruby/setup-ruby v1.350.0 / ruby-builder's
+      # ruby-4.1.0 release (2026-12-25); the guard below refuses a
+      # prerelease interpreter so a train that drifts back to a preview
+      # fails here instead of shipping a pre-final native_4_1 (the
+      # 0.3.39.4 bundles were built by 4.1.0-preview2). No
       # continue-on-error here — a cell that cannot build its 4.1 ext
       # must fail in place; assemble-fat's per-minor gate would catch
       # the missing bundle later, but the failure is cheaper to read
@@ -195,6 +200,10 @@ jobs:
           ENG="tmp/libteptris-${ENGINE_VER}"
           test -f "$ENG/src/libteptris.a" || { ls -la "$ENG/src" || true; echo "::error::engine archive not found at $ENG/src"; exit 1; }
           ruby -v
+          # a prebuilt bundle comes from a released interpreter
+          # (RUBY_PATCHLEVEL is -1 on a preview/rc build; RUBY_VERSION
+          # reads 4.1.0 on both, so it is not the signal)
+          ruby -e 'abort("refusing to build the #{RUBY_VERSION} bundle with the prerelease interpreter #{RUBY_DESCRIPTION}") if RUBY_PATCHLEVEL.negative? || RUBY_DESCRIPTION.match?(/(?:preview|rc)\d*/)'
           cd ext/teptris_ext
           rm -f Makefile native_*.so native_*.bundle ./*.o && rm -rf teptris native_*.dSYM
           ruby extconf.rb --with-teptris-libdir="$ROOT/$ENG/src" \
@@ -458,14 +467,18 @@ jobs:
           MINORS: ${{ matrix.minors }}
         run: |
           for v in $MINORS; do
-            # 4.1 GA: no stable ruby:4.1-* tags on Docker Hub yet — the
-            # rc image is the same 4.1 ABI (the leptris-ruby pattern).
-            img="ruby:${v}-alpine"
-            if [ "$v" = "4.1" ]; then img="${img/ruby:4.1-/ruby:4.1-rc-}"; fi
+            # 4.1 is a released minor (4.1.0 final, 2026-12-25), so it
+            # rides the stable docker-library tags like every other
+            # minor. Docker Hub has no ruby:4.1-* tags yet — the
+            # docker-library 4.1.0 update failed because Ruby 4.1.0
+            # does not compile on Alpine (docker-library/ruby#541;
+            # rake-compiler-dock#222 tracks the dock side). The 4.1-rc-*
+            # tags are 4.1.0-preview2 builds and the released-interpreter
+            # guard below refuses them, so do not map back.
             docker run --rm \
               -v "${PWD}:/work" \
               -w /work \
-              "$img" sh -c '
+              "ruby:${v}-alpine" sh -c '
                 set -eux
                 apk add --no-cache build-base linux-headers bash curl ca-certificates git cmake make gcc g++ python3
                 git config --global --add safe.directory /work
@@ -474,6 +487,9 @@ jobs:
                 # Bundler 2.5 under the newer ruby, and on 4.1 builds ffi
                 # from source (its prebuilt gems stop at < 4.1.dev)
                 gem install rake --no-document
+                # a prebuilt bundle comes from a released interpreter
+                # (RUBY_PATCHLEVEL is -1 on a preview/rc build)
+                ruby -e "abort(%Q{refusing to build the #{RUBY_VERSION} bundle with the prerelease interpreter #{RUBY_DESCRIPTION}}) if RUBY_PATCHLEVEL.negative? || RUBY_DESCRIPTION.match?(/(?:preview|rc)\d*/)"
                 rake compile
               '
           done
@@ -565,13 +581,12 @@ jobs:
         run: |
           set -eux
           for v in $MINORS_DEFAULT; do
-            # 4.1 GA: docker-library publishes no stable ruby:4.1 tags
-            # yet (plain, -bookworm or -alpine); the rc image is the same
-            # 4.1 ABI. s390x rides the plain (trixie) tags.
-            case "$v" in
-              4.1) img="ruby:4.1-rc${{ matrix.distro }}" ;;
-              *)   img="ruby:${v}${{ matrix.distro }}" ;;
-            esac
+            # 4.1 is a released minor (4.1.0 final, 2026-12-25): the
+            # stable ruby:4.1 tags replace the 4.1-rc-* images this loop
+            # used while 4.1 was a prerelease (see the Alpine loop above
+            # for the docker-library state). s390x rides the plain
+            # (trixie) tags.
+            img="ruby:${v}${{ matrix.distro }}"
             docker run --rm --platform "${{ matrix.qemu }}" \
               -v "${PWD}:/work" -w /work \
               -e TEPTRIS_PGO=0 \
@@ -581,6 +596,8 @@ jobs:
                 apt-get install -y --no-install-recommends cmake make gcc g++ git python3 curl ca-certificates >/dev/null
                 git config --global --add safe.directory /work || true
                 gem install rake --no-document
+                # a prebuilt bundle comes from a released interpreter
+                ruby -e "abort(%Q{refusing to build the #{RUBY_VERSION} bundle with the prerelease interpreter #{RUBY_DESCRIPTION}}) if RUBY_PATCHLEVEL.negative? || RUBY_DESCRIPTION.match?(/(?:preview|rc)\d*/)"
                 rake compile
               '
             ls -la lib/teptris/native_*.so
@@ -701,10 +718,9 @@ jobs:
               ruby scripts/gem_verify.rb"
           }
           for v in $MINORS_DEFAULT; do
+            # 4.1 is a released minor: the stable ruby:4.1-* tags (see
+            # the Alpine per-minor loop for the docker-library state)
             img_gnu="ruby:${v}-bookworm"; img_musl="ruby:${v}-alpine"
-            # 4.1 GA: no stable ruby:4.1-* tags yet; the rc image is
-            # the same 4.1 ABI
-            if [ "$v" = "4.1" ]; then img_gnu="ruby:4.1-rc-bookworm"; img_musl="ruby:4.1-rc-alpine"; fi
             verify "$img_gnu" "pkg/teptris-*-x86_64-linux-gnu.gem" \
               "apt-get update -qq >/dev/null && apt-get install -y -qq make gcc g++ cmake >/dev/null"
             # linux-headers: on 4.1 ffi builds from source (its prebuilt

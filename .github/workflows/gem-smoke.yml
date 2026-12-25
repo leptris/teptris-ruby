@@ -72,20 +72,22 @@ jobs:
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:3.4-alpine",      qemu: "" }
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:3.4-alpine",      qemu: "" }
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:4.0-alpine",      qemu: "" }
-          # 4.1 legs ride the rc images until Docker Hub publishes the
-          # stable ruby:4.1-* tags (same 4.1 ABI; ffi builds from source
-          # there — its prebuilt gems stop at < 4.1.dev)
-          - { os: ubuntu-latest,    platform: x86_64-linux-musl,    image: "ruby:4.1-rc-alpine",   qemu: "" }
-          - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:4.1-rc-alpine",   qemu: "" }
+          # 4.1 legs ride the stable ruby:4.1-* tags (4.1.0 final,
+          # 2026-12-25; Docker Hub has none until docker-library's
+          # Alpine fix lands — docker-library/ruby#541, tracked in
+          # rake-compiler-dock#222). ffi builds from source on 4.1 —
+          # its prebuilt gems stop at < 4.1.dev
+          - { os: ubuntu-latest,    platform: x86_64-linux-musl,    image: "ruby:4.1-alpine",   qemu: "" }
+          - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:4.1-alpine",   qemu: "" }
           # the emulated gems are now fat (3.3/3.4/4.0/4.1): smoke in the
           # matching official ruby image - the old ubuntu:24.04 +
           # apt-ruby-3.2 legs could not even load the 3.3+ fat exts
           - { os: ubuntu-latest,    platform: arm-linux-gnu,        image: "ruby:3.4",             qemu: linux/arm/v7 }
-          - { os: ubuntu-latest,    platform: arm-linux-gnu,        image: "ruby:4.1-rc-bookworm", qemu: linux/arm/v7 }
+          - { os: ubuntu-latest,    platform: arm-linux-gnu,        image: "ruby:4.1-bookworm", qemu: linux/arm/v7 }
           - { os: ubuntu-latest,    platform: powerpc64le-linux-gnu, image: "ruby:4.0",             qemu: linux/ppc64le }
-          - { os: ubuntu-latest,    platform: powerpc64le-linux-gnu, image: "ruby:4.1-rc-bookworm", qemu: linux/ppc64le }
+          - { os: ubuntu-latest,    platform: powerpc64le-linux-gnu, image: "ruby:4.1-bookworm", qemu: linux/ppc64le }
           - { os: ubuntu-latest,    platform: s390x-linux-gnu,      image: "ruby:3.4",             qemu: linux/s390x }
-          - { os: ubuntu-latest,    platform: s390x-linux-gnu,      image: "ruby:4.1-rc",          qemu: linux/s390x }
+          - { os: ubuntu-latest,    platform: s390x-linux-gnu,      image: "ruby:4.1",          qemu: linux/s390x }
           - { os: ubuntu-latest,    platform: s390x-linux-musl,     image: "ruby:3.3-alpine",      qemu: linux/s390x }
     steps:
       - uses: actions/checkout@v7
