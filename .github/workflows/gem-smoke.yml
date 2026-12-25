@@ -73,8 +73,13 @@ jobs:
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:3.4-alpine",      qemu: "" }
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:4.0-alpine",      qemu: "" }
           # 4.1 legs ride the rc images until Docker Hub publishes the
-          # stable ruby:4.1-* tags (same 4.1 ABI; ffi builds from source
-          # there — its prebuilt gems stop at < 4.1.dev)
+          # stable ruby:4.1-* tags — blocked on Ruby 4.1.0 not compiling
+          # on Alpine (docker-library/ruby#541); ruby:4.1-rc* is
+          # 4.1.0-preview2. The musl/qemu 4.1 exts are compiled INSIDE
+          # these same rc images (build-musl / build-qemu), which is
+          # what lets them load here: a preview build's dev ABI check
+          # only accepts preview-compiled exts. ffi builds from source
+          # there (its prebuilt gems stop at < 4.1.dev)
           - { os: ubuntu-latest,    platform: x86_64-linux-musl,    image: "ruby:4.1-rc-alpine",   qemu: "" }
           - { os: ubuntu-24.04-arm, platform: aarch64-linux-musl,   image: "ruby:4.1-rc-alpine",   qemu: "" }
           # the emulated gems are now fat (3.3/3.4/4.0/4.1): smoke in the
@@ -155,6 +160,10 @@ jobs:
   # layout): every minor the fat gem claims gets smoked on a real
   # runner — a 3.3-built .so hard-failed dlopen under ruby 4.0 and
   # nothing caught it while the unix legs only ran 3.3 images.
+  # The 4.1 legs run on 4.1.0 FINAL (setup-ruby `4.1` since v1.350.0),
+  # i.e. on the GA runtime the build job compiled the gnu/darwin 4.1
+  # exts for; the rc-image-compiled musl/qemu 4.1 exts smoke in the
+  # exotic lane above, inside the images that built them.
   unix-native:
     name: ${{ matrix.platform }} ruby ${{ matrix.ruby }}
     runs-on: ${{ matrix.os }}
