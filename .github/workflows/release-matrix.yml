@@ -196,13 +196,18 @@ jobs:
           test -f "$ENG/src/libteptris.a" || { ls -la "$ENG/src" || true; echo "::error::engine archive not found at $ENG/src"; exit 1; }
           ruby -v
           cd ext/teptris_ext
-          rm -f Makefile native_*.so native_*.bundle ./*.o && rm -rf teptris
+          rm -f Makefile native_*.so native_*.bundle ./*.o && rm -rf teptris native_*.dSYM
           ruby extconf.rb --with-teptris-libdir="$ROOT/$ENG/src" \
                           --with-teptris-include="$ROOT/$ENG/src/include"
           make
           cd "$ROOT"
           mkdir -p lib/teptris
-          cp ext/teptris_ext/native_4_1.* lib/teptris/
+          # the FILE only: ruby 4.1's make also links a native_4_1.bundle.dSYM
+          # directory (3.3/4.0 did not), and `cp native_4_1.*` would hit it
+          # and die under set -e — or, worse, ship it inside the gem
+          cp ext/teptris_ext/native_4_1.so lib/teptris/ 2>/dev/null || \
+            cp ext/teptris_ext/native_4_1.bundle lib/teptris/
+          ls -la lib/teptris/
           find lib/teptris -mindepth 1 -maxdepth 1 -ls
 
       # windows per-minor sequential setup (EEXIST-safe)
