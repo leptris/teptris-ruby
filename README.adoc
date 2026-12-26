@@ -48,12 +48,16 @@ gem install teptris
 ....
 
 RubyGems resolves a prebuilt platform gem where one exists; every
-other platform (FreeBSD, OpenBSD, Solaris/illumos, armv7/riscv64/
-ppc64le, any-glibc Linux, Windows Ruby 3.0) gets the source gem,
-which compiles the vendored engine and the extension with the
-installing Ruby's own toolchain — a C compiler is required and the
-install fails loudly without one (the extension is the binding;
-there is no pure-Ruby fallback).
+other platform (FreeBSD, OpenBSD, Solaris/illumos, any-glibc Linux,
+Windows Ruby 4.1) gets the source gem, which compiles the vendored
+engine and the extension with the installing Ruby's own toolchain — a
+C compiler is required and the install fails loudly without one (the
+extension is the binding; there is no pure-Ruby fallback).
+
+The platform list, the per-platform minor map and the gnu glibc floors
+live in `lib/teptris/supported.rb` — the single source of truth the
+shared release workflow (`leptris/.github` `native-gem-release.yml`)
+reads through its plan job; no workflow inlines them.
 
 .Supported platforms (prebuilt = PGO-trained where the runner allows,
 static, self-contained)
@@ -63,23 +67,27 @@ static, self-contained)
 
 |x86_64-linux-gnu, aarch64-linux-gnu (fat) | 3.3–4.1 | one ext per minor; GLIBC >= 2.14 (x86_64) / 2.17 (aarch64)
 |x86_64-linux-musl, aarch64-linux-musl (fat) | 3.3–4.1 | one ext per minor; built in Alpine containers
-|arm-linux-gnu, arm-linux-musl | 3.3 | 32-bit ARM; qemu-emulated build (no PGO), single minor
-|powerpc64le-linux-gnu, s390x-linux-gnu (fat) | 3.3–4.1 | big-endian servers; qemu-emulated builds (no PGO)
+|arm-linux-gnu (fat) | 3.3–4.1 | 32-bit ARM; qemu-emulated build (no PGO)
+|arm-linux-musl | 3.3 | 32-bit ARM Alpine; qemu-emulated build (no PGO), single minor
+|powerpc64le-linux-gnu, s390x-linux-gnu (fat) | 3.3–4.1 | big-endian servers; qemu-emulated builds (no PGO); GLIBC >= 2.17 (ppc64le) / 2.4 (s390x)
+|riscv64-linux-gnu | 3.3 | Debian trixie distro ruby; qemu-emulated build (no PGO), single minor
 |s390x-linux-musl | 3.3 | Alpine on IBM Z; qemu-emulated (no PGO), single minor (alpine 3.4+/4.0 s390x images not published)
 |x86_64-darwin, arm64-darwin (fat) | 3.3–4.1 | one ext per minor; macOS >= 11.0
 |x64-mingw32 (fat) | 3.0 | msvcrt-era RubyInstaller
 |x64-mingw-ucrt (fat) | 3.1–4.0 | one ext per Ruby minor
 |aarch64-mingw-ucrt (fat) | 3.4–4.0 | RubyInstaller ARM64 builds
-|ruby (source) | 3.0–4.1 | everything else — including 3.0–3.2 on fat platforms and any minor on the emulated tier; compiles at install
+|ruby (source) | 3.0–4.1 | everything else — including 3.0–3.2 on fat platforms, Windows Ruby 4.1, and any minor on the emulated tier; compiles at install
 |===
 
 A native extension binds the Ruby minor that built it, so the fat
 gems ship one extension per minor, flat as
 `lib/teptris/native_<major>_<minor>`, and the loader picks yours.
-On a minor a platform gem does not carry (Windows Ruby 4.1 today:
-no Windows 4.1 mingw-ucrt build exists yet — setup-ruby's Windows
-4.1 is the mswin build), the LoadError names the remedy: install the
-source gem (`gem install teptris --platform ruby`), which compiles
+No Windows Ruby 4.1 native gem ships: the ucrt platform gems stop at
+4.0 (rubyinstaller2 has no 4.1 build) and setup-ruby's Windows 4.1 is
+the mswin MSVC build — a different ABI (a CI leg compiles the
+extension under mswin 4.1 to keep the build path honest). On a minor
+a platform gem does not carry, the LoadError names the remedy: install
+the source gem (`gem install teptris --platform ruby`), which compiles
 the vendored engine at install.
 
 Every prebuilt gem also carries the FULL ENGINE SOURCE at

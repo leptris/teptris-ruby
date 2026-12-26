@@ -1,27 +1,68 @@
 # frozen_string_literal: true
 
 module Teptris
-  # The native-layer contract's SSOT (issue #197): the ruby minors
-  # the release train builds and packs, per platform. The workflows
-  # consume this file — release-matrix's plan job emits their matrix
-  # values and runtime lookups from it, and CI's doctrine gate
-  # asserts no inlined list drifts from it. Never inline a minor
-  # list in a workflow; add it here.
+  # defined so this file loads standalone (the plan job requires
+  # teptris/supported directly on a bare ruby, before any other file)
+end
+
+module Teptris::Supported
+  # The native-layer contract's SSOT: the canonical platform list, the
+  # ruby minors the release train builds and packs per platform, and
+  # the gnu glibc floors. The shared org release workflow
+  # (leptris/.github native-gem-release.yml) reads this file through
+  # its plan job — every build matrix, the per-minor completeness gate,
+  # the platform-completeness gate and the glibc floor gate consume its
+  # output. Never inline a platform, minor or floor list in a workflow;
+  # add it here.
+  #
+  # Standalone on purpose (no gem dependencies).
+  #
+  # Canonical RubyGems platform names (powerpc64le-..., never
+  # ppc64le-...): the published set — both s390x gnu+musl and
+  # riscv64-linux-gnu included.
+  def self.platforms
+    %w[
+      x86_64-linux-gnu x86_64-linux-musl
+      aarch64-linux-gnu aarch64-linux-musl
+      arm-linux-gnu arm-linux-musl
+      powerpc64le-linux-gnu
+      s390x-linux-gnu s390x-linux-musl
+      riscv64-linux-gnu
+      x86_64-darwin arm64-darwin
+      x64-mingw32 x64-mingw-ucrt aarch64-mingw-ucrt
+    ]
+  end
+
   DEFAULT_MINORS = %w[3.3 3.4 4.0 4.1].freeze
 
-  # Platforms whose minor set differs from DEFAULT_MINORS. The
-  # windows legacy-DLL ladder (a PE DLL binds its build Ruby's
-  # runtime, so mingw32 carries the 3.0-4.0 ladder), the arm64 ucrt
-  # pair, and the emulated musl tiers' single-minor policy (qemu
-  # training costs minutes; one gem beats none). The Windows ucrt
-  # sets stop at 4.0: there is no Windows 4.1 mingw-ucrt build yet
-  # (setup-ruby v1.351.0 added only the mswin 4.1.0 build, which the
-  # ucrt gems cannot use; the 4.1 native bundles ship for the unix
-  # platforms only).
+  # Platforms whose minor set differs from DEFAULT_MINORS: the windows
+  # legacy-DLL ladder (a PE DLL binds its build Ruby's runtime, so
+  # mingw32 carries only 3.0), the ucrt sets (the Windows ucrt sets
+  # stop at 4.0: there is no Windows 4.1 mingw-ucrt build yet —
+  # setup-ruby's Windows 4.1 is the mswin build, which the ucrt gems
+  # cannot use), and the emulated single-minor tiers (qemu training
+  # costs minutes; one gem beats none).
   MINORS_BY_PLATFORM = {
     "x64-mingw32" => %w[3.0],
     "x64-mingw-ucrt" => %w[3.1 3.2 3.3 3.4 4.0],
-    "aarch64-mingw-ucrt" => %w[3.4 4.0]
+    "aarch64-mingw-ucrt" => %w[3.4 4.0],
+    "arm-linux-musl" => %w[3.3],
+    "s390x-linux-musl" => %w[3.3],
+    "riscv64-linux-gnu" => %w[3.3]
+  }.freeze
+
+  # The max GLIBC_2.X symbol version a gnu platform gem may bind —
+  # the value the release's assemble floor gate asserts (integer X).
+  # Measured on the shipped artifacts (issue #195, the leptris-ruby
+  # #2109 class): a build-env libc change narrows the floor silently.
+  # Musl/darwin/mingw carry no glibc version strings: no entry.
+  GLIBC_FLOORS = {
+    "x86_64-linux-gnu" => 14,
+    "aarch64-linux-gnu" => 17,
+    "arm-linux-gnu" => 4,
+    "powerpc64le-linux-gnu" => 17,
+    "s390x-linux-gnu" => 4,
+    "riscv64-linux-gnu" => 41
   }.freeze
 
   # The minors for one platform (the lookup every consumer uses).
@@ -29,18 +70,16 @@ module Teptris
     MINORS_BY_PLATFORM.fetch(platform, DEFAULT_MINORS)
   end
 
-  # The union a build CELL compiles: one runner may pack several
-  # platform gems (x64-mingw32 + x64-mingw-ucrt share the windows
-  # x64 cell), so its compile ladder is the sorted union of their
-  # gem-content sets.
-  def self.minors_ladder(platforms)
-    list = platforms.is_a?(Array) ? platforms : platforms.split
-    list.flat_map { |p| minors_for(p) }.uniq.sort
+  # The workflow map shape ("plat:min_a_min_b ..." — underscores
+  # between the minors). Built from platforms/minors_for — never a
+  # copy.
+  def self.minors_map
+    platforms.map { |p| "#{p}:#{minors_for(p).join("_")}" }.join(" ")
   end
 
-  # The workflow-format map ("plat:min_a_min_b ..." — underscores
-  # between minors, the assemble-fat table's shape).
-  def self.minors_map(platforms)
-    platforms.map { |p| "#{p}:#{minors_for(p).join("_")}" }.join(" ")
+  # The max GLIBC_2.X symbol version a gnu platform gem may bind;
+  # nil for musl / darwin / mingw (no glibc version strings).
+  def self.glibc_floor_for(platform)
+    GLIBC_FLOORS[platform]
   end
 end
