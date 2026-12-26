@@ -1,6 +1,15 @@
 # The API-surface round-trip both gem lanes assert: load, datetime
 # mapping, dump, load-what-you-dumped. Shared by gem_smoke.rb
 # (published gem) and gem_verify.rb (pre-publish local gem).
+begin
+  require "yeptris"
+rescue LoadError
+  # verify-gems installs the assembled gem with `gem install --local
+  # --force` (dependency resolution skipped); ensure the gem's one
+  # runtime dependency before requiring the binding
+  require_relative "ensure_runtime_deps"
+  EnsureRuntimeDeps.install!
+end
 require "teptris"
 
 src = <<~TOML

@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
-require "bundler/gem_tasks"
+require "open3"
+
+begin
+  require "bundler/gem_tasks"
+rescue LoadError
+end
 
 begin
   require "rspec/core/rake_task"
@@ -8,9 +13,16 @@ begin
 rescue LoadError
 end
 
+# The platform list, the per-platform minor map and the glibc floors
+# are the SSOT in lib/teptris/supported.rb — the shared org release
+# workflow (leptris/.github native-gem-release.yml) reads them through
+# its plan job. The Rakefile packs exactly the platforms it declares
+# and never keeps a second copy.
+require File.expand_path("lib/teptris/supported", __dir__)
+
 # Lockstep with the C core; `rake compile` builds this tag from the
-# release tarball (leptris-ruby pattern). Keep in step with
-# .github/workflows/release.yml and the CHANGELOG.
+# release tarball (leptris-ruby pattern). Keep in step with the
+# release caller's engine_version input and the CHANGELOG.
 LIBTEPTRIS_VERSION = "0.3.39"
 
 # LTO off: bitcode in the static archive breaks mkmf's link step
@@ -25,44 +37,141 @@ CMAKE_FLAGS = %w[
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 ].freeze
 
+# The engine version the build pins: ENGINE_VERSION (the shared
+# workflow's engine_version input) when set, else the repo's own pin.
+def engine_version
+  env = ENV["ENGINE_VERSION"].to_s
+  env.empty? ? ENV.fetch("LIBTEPTRIS_VERSION", LIBTEPTRIS_VERSION) : env
+end
+
+# The engine repo the build vendors: ENGINE_REPO when set, else the pin.
+def engine_repo
+  env = ENV["ENGINE_REPO"].to_s
+  env.empty? ? "leptris/teptris" : env
+end
+
+def engine_build_dir(version)
+  File.expand_path("tmp/libteptris-#{version}", __dir__)
+end
+
 # engine-lockstep refusal (the native-layer contract, issue
 # #197): a missing pin tag fails HERE, naming the pin and the
 # remedy - never as a tar error forty lines later. Both fetch
 # paths (rake compile, vendor_engine) go through this.
 def engine_tarball(version, build)
+  repo = engine_repo
   # git ls-remote, not the REST API: the unauthenticated API is
   # rate-limited per IP and shared runner pools exhaust it - a 403
   # there reads as "tag missing" (the first CI run caught exactly
   # that false refusal on the REAL pin). The git protocol carries
   # no such budget; emptiness of the output is the verdict.
-  resolved = `git ls-remote --tags https://github.com/leptris/teptris refs/tags/v#{version}`
+  resolved = `git ls-remote --tags https://github.com/#{repo} refs/tags/v#{version}`
   if resolved.strip.empty?
     abort "engine-lockstep refusal: tag v#{version} does not exist on " \
-          "leptris/teptris - the Rakefile pin is stale. Cut the engine " \
+          "#{repo} - the Rakefile pin is stale. Cut the engine " \
           "release first (teptris release.yml) or move LIBTEPTRIS_VERSION."
   end
-  url = "https://api.github.com/repos/leptris/teptris/tarball/v#{version}"
+  url = "https://api.github.com/repos/#{repo}/tarball/v#{version}"
   sh "curl -sL #{url} | tar xz -C #{build} --strip-components=1"
+end
+
+# The static archive a cmake build leaves: libteptris.a (Ninja/Make on
+# mingw + unix) or libteptris.lib / teptris.lib (MSVC, under the
+# multi-config generator's Release/ subdir).
+ENGINE_ARCHIVE_GLOBS = [
+  "libteptris*.a", "libteptris*.lib", "teptris.lib",
+  "{Release,Debug,RelWithDebInfo,MinSizeRel}/libteptris*.a",
+  "{Release,Debug,RelWithDebInfo,MinSizeRel}/libteptris*.lib",
+  "{Release,Debug,RelWithDebInfo,MinSizeRel}/teptris.lib"
+].freeze
+
+def engine_archive(build)
+  base = File.join(build, "src")
+  ENGINE_ARCHIVE_GLOBS.each do |pat|
+    hit = Dir.glob(File.join(base, pat)).first
+    return hit if hit
+  end
+  nil
+end
+
+def engine_include(build)
+  candidates = [File.join(build, "src/include")]
+  src = ENV["TEPTRIS_SRC"].to_s
+  candidates << File.join(File.expand_path(src), "src/include") unless src.empty?
+  candidates.find { |dir| File.file?(File.join(dir, "teptris/teptris.h")) }
+end
+
+def make_command
+  env = ENV["MAKE"].to_s
+  return env unless env.empty?
+
+  cfg = RbConfig::CONFIG["MAKE"].to_s
+  cfg.empty? ? "make" : cfg
+end
+
+def ninja_available?
+  system("ninja", "--version", out: File::NULL, err: File::NULL) ? true : false
+end
+
+# Build ONLY the native extension for the Ruby on PATH against an
+# already-built engine archive, stage it flat under lib/teptris/ and
+# verify the artifact: the per-minor Init symbol must be in the binary
+# (the Windows DLL export gate) and the bundle must load (dlopen).
+def build_native_ext(archive:, inc:, extdir:)
+  maj = RbConfig::CONFIG["MAJOR"]
+  min = RbConfig::CONFIG["MINOR"]
+  Dir.chdir(extdir) do
+    stale = ["Makefile"] + Dir["native_*.{so,bundle,dll,dll.a,a,o,obj}"] +
+            Dir["*.{o,obj}"] + Dir["native_*.dSYM"]
+    rm_rf(stale)
+    rm_rf("teptris")
+    sh "ruby extconf.rb --with-teptris-libdir=#{File.dirname(archive)} " \
+       "--with-teptris-include=#{inc}"
+    sh make_command
+    ext = Dir["native_#{maj}_#{min}.{so,bundle,dll}"].first
+    raise "extension build produced no native_#{maj}_#{min} bundle in #{extdir}" unless ext
+
+    sym = "Init_native_#{maj}_#{min}"
+    raise "#{ext} does not export #{sym} (the per-minor Init symbol)" unless File.binread(ext).include?(sym)
+
+    dest = File.expand_path("lib/teptris", __dir__)
+    mkdir_p(dest)
+    cp(ext, dest)
+    lib = File.expand_path("lib", __dir__)
+    require_name = "teptris/native_#{maj}_#{min}"
+    # the ext Init reads Teptris::Error/ParseError (teptris/error
+    # loads before the bundle, no runtime dependency needed)
+    script = "require 'teptris/error'; require #{require_name.inspect}"
+    out, err, status = Open3.capture3(RbConfig.ruby, "-I", lib, "-e", script)
+    raise "#{ext} failed to load (require #{require_name}): #{err.strip}" unless status.success?
+
+    puts "built #{dest}/#{File.basename(ext)} for ruby #{RUBY_VERSION} (#{out.strip})"
+  end
 end
 
 desc "Build libteptris + the native extension into lib/"
 task :compile do
-  version = ENV.fetch("LIBTEPTRIS_VERSION", LIBTEPTRIS_VERSION)
+  version = engine_version
   src = ENV["TEPTRIS_SRC"] # local checkout overrides the tarball
-  build = File.expand_path("tmp/libteptris-#{version}", __dir__)
+  build = engine_build_dir(version)
   rm_rf(build)
   mkdir_p(build)
   # The C core links STATICALLY into the extension (issue #38): one
   # self-contained teptris_ext per platform — no soname, no rpath, no
   # dylib chain to distribute. On Windows the ext compiles under
   # Ruby's mingw toolchain; build the archive with the SAME toolchain.
-  win = RUBY_PLATFORM =~ /mingw/
+  # On mswin the default Visual Studio generator finds MSVC (the
+  # setup-ruby mswin toolchain exports INCLUDE/LIB).
+  mingw = RUBY_PLATFORM =~ /mingw/
+  mswin = RUBY_PLATFORM =~ /mswin/
   toolchain = []
-  if win
+  if mingw
+    system("choco", "install", "-y", "ninja", out: File::NULL, err: File::NULL) unless ninja_available?
     cc = RbConfig::CONFIG["CC"].split(" ").first
     # Ninja: "MinGW Makefiles" emits cmd.exe recipes that MSYS path
     # mangling corrupts under CI bash ("cmTC_x.dir is not recognized")
-    toolchain = ["-G Ninja", "-DCMAKE_C_COMPILER=#{cc}"]
+    toolchain << "-G" << "Ninja" if ninja_available?
+    toolchain << "-DCMAKE_C_COMPILER=#{cc}"
   end
   if src
     cmake_src = File.expand_path(src)
@@ -70,15 +179,17 @@ task :compile do
     engine_tarball(version, build)
     cmake_src = build
   end
-  inc = File.join(cmake_src, "src/include")
-  libdir = File.join(build, "src")
+  inc = engine_include(build) || File.join(cmake_src, "src/include")
 
   # PGO two-stage (C core: scripts/build-pgo.sh): -fprofile-generate
   # build, train via `teptris format` over a generated corpus, then a
   # -fprofile-use rebuild. Measured +3-13% on the parse shapes
   # (benchmarks/LEDGER.md in the C repo). TEPTRIS_PGO=0 escapes to the
-  # plain single-stage build (no python3, MSVC toolchains, debugging).
-  if ENV["TEPTRIS_PGO"] != "0" && File.file?(File.join(cmake_src, "scripts/build-pgo.sh"))
+  # plain single-stage build; QEMU is set inside an emulated cell
+  # (training under qemu costs minutes) and MSVC (mswin) has no
+  # build-pgo.sh flavor — both take the plain build.
+  if ENV["TEPTRIS_PGO"] != "0" && ENV["QEMU"].to_s.empty? && !mswin &&
+     File.file?(File.join(cmake_src, "scripts/build-pgo.sh"))
     corpus = File.join(build, "bench-corpus")
     sh "python3 #{File.join(cmake_src, "scripts/gen_bench_corpus.py")} #{corpus}"
     sh ["bash", File.join(cmake_src, "scripts/build-pgo.sh"), cmake_src, build, corpus, toolchain].join(" ")
@@ -87,27 +198,31 @@ task :compile do
     sh "cmake --build #{build} --config Release -j"
   end
 
-  extdir = File.expand_path("ext/teptris_ext", __dir__)
-  Dir.chdir(extdir) do
-    maj = RbConfig::CONFIG["MAJOR"]
-    min = RbConfig::CONFIG["MINOR"]
-    rm_f(["Makefile", "native_#{maj}_#{min}.bundle"] + Dir["*.o"])
-    sh "ruby extconf.rb --with-teptris-libdir=#{libdir} --with-teptris-include=#{inc}"
-    sh "make"
-    ext = Dir["native_#{maj}_#{min}.{so,bundle,dll}"].first
-    raise "extension build produced no bundle in #{extdir}" unless ext
-
-    # the native-layer contract (issue #197): one DOT-FREE bundle
-    # per ruby minor, FLAT under lib/teptris/ (a unix .so built for
-    # one minor fails dlopen on another — ruby 4.0 could not load
-    # the 3.3-built ext; the name carries the minor so coexistence
-    # is exact, never a wrong-minor load)
-    dest = File.expand_path("lib/teptris", __dir__)
-    mkdir_p(dest)
-    cp(ext, dest)
+  archive = engine_archive(build)
+  unless archive
+    abort "compile: the engine archive was not produced under #{build}/src " \
+          "(cmake did not emit libteptris.a / teptris.lib)"
   end
+  build_native_ext(archive: archive, inc: inc,
+                   extdir: File.expand_path("ext/teptris_ext", __dir__))
+end
 
-  # nothing else to ship: libteptris lives inside teptris_ext
+desc "Build ONLY the native extension for this ruby against the engine rake compile built"
+task "native:ext" do
+  version = engine_version
+  build = engine_build_dir(version)
+  archive = engine_archive(build)
+  unless archive
+    abort "native:ext: no engine archive under #{build}/src — the cell's " \
+          "first minor must run `rake compile` first (ENGINE_VERSION=#{version})"
+  end
+  inc = engine_include(build)
+  unless inc
+    abort "native:ext: engine headers not found under #{build}/src/include — " \
+          "run `rake compile` first"
+  end
+  build_native_ext(archive: archive, inc: inc,
+                   extdir: File.expand_path("ext/teptris_ext", __dir__))
 end
 
 task spec: :compile unless ENV.key?("TEPTRIS_LIB_PATH")
@@ -130,9 +245,9 @@ end
 # compiles it with the installing ruby's own toolchain when a rebuild
 # is wanted. Returns nothing; leaves ext/teptris_ext/engine populated.
 def vendor_engine
-  version = ENV.fetch("LIBTEPTRIS_VERSION", LIBTEPTRIS_VERSION)
+  version = engine_version
   src = ENV["TEPTRIS_SRC"] # local checkout overrides the tarball
-  build = File.expand_path("tmp/libteptris-#{version}", __dir__)
+  build = engine_build_dir(version)
   rm_rf(build)
   mkdir_p(build)
   if src
@@ -182,30 +297,11 @@ task "gem:source" do
   build_gem(spec)
 end
 
-platforms = %w[
-  x64-mingw32
-  x64-mingw-ucrt
-  aarch64-mingw-ucrt
-  x86_64-linux-gnu
-  x86_64-linux-musl
-  aarch64-linux-gnu
-  aarch64-linux-musl
-  arm-linux-gnu
-  arm-linux-musl
-  powerpc64le-linux-gnu
-  s390x-linux-gnu
-  s390x-linux-musl
-  x86_64-darwin
-  arm64-darwin
-].freeze
-
-platforms.each do |platform|
-  platform.include?("mingw")
-
+Teptris::Supported.platforms.each do |platform|
   # Pack a pre-compiled gem from whatever native files already sit in
-  # lib/ — used by CI's fat-gem assembly and never compiles. Every
-  # platform gem also carries the engine SOURCE (recompile path:
-  # untar, cd ext/teptris_ext, ruby extconf.rb && make).
+  # lib/ — used by the release's per-platform assembly and never
+  # compiles. Every platform gem also carries the engine SOURCE
+  # (recompile path: untar, cd ext/teptris_ext, ruby extconf.rb && make).
   pack = task "gem:pack:#{platform}" do
     natives = Dir.glob("lib/teptris/native_*.{so,bundle,dll}")
     abort "no native extension under lib/ for #{platform} — run rake compile first" if natives.empty?

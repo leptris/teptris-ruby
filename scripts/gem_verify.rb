@@ -14,8 +14,8 @@ raise "doctrine: only #{engine_src.size} engine sources in installed gem" if eng
 raise "doctrine: engine LICENSE missing" unless File.exist?(File.join(root, "ext/teptris_ext/engine/LICENSE.md"))
 raise "doctrine: rebuild README missing" unless File.exist?(File.join(root, "ext/teptris_ext/engine/README.md"))
 
-exts = Dir[File.join(root, "lib/teptris/native_*.{so,bundle}")] +
-       Dir[File.join(spec.extension_dir.to_s, "teptris/native_*.{so,bundle}")]
+exts = Dir[File.join(root, "lib/teptris/native_*.{so,bundle,dll}")] +
+       Dir[File.join(spec.extension_dir.to_s, "teptris/native_*.{so,bundle,dll}")]
 raise "doctrine: no compiled extension in installed gem" if exts.empty?
 
 puts "DOCTRINE OK #{engine_src.size} engine sources + #{exts.size} ext"

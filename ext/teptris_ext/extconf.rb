@@ -18,7 +18,14 @@ archive_mode = !File.file?(File.join(eng, "src/include/teptris/teptris.h"))
 if archive_mode
   libdir = with_config("teptris-libdir") || ENV["TEPTRIS_LIBDIR"] ||
            File.dirname(ENV["TEPTRIS_LIB_PATH"].to_s)
-  archive = Dir.glob("#{libdir}/libteptris*.a").first
+  # mingw/unix cmake emits libteptris.a; MSVC emits teptris.lib (under
+  # the multi-config generator's Release/ subdir)
+  archive = Dir.glob("#{libdir}/libteptris*.a").first ||
+            Dir.glob("#{libdir}/libteptris*.lib").first ||
+            Dir.glob("#{libdir}/teptris.lib").first ||
+            Dir.glob("#{libdir}/{Release,Debug,RelWithDebInfo,MinSizeRel}/libteptris*.a").first ||
+            Dir.glob("#{libdir}/{Release,Debug,RelWithDebInfo,MinSizeRel}/libteptris*.lib").first ||
+            Dir.glob("#{libdir}/{Release,Debug,RelWithDebInfo,MinSizeRel}/teptris.lib").first
   abort "libteptris static archive not found under #{libdir}" unless archive
   inc = with_config("teptris-include") || ENV["TEPTRIS_INCLUDE"] ||
         File.expand_path("../../../teptris/src/include", __dir__)
@@ -33,9 +40,9 @@ else
 end
 # On ELF/Mach-O, ruby symbols resolve from the running Ruby process
 # (macOS: dynamic_lookup; ELF shared objects allow undefined syms).
-# On Windows the .so MUST link the ruby DLL import lib — symbols do
-# not resolve at load otherwise.
-win = RUBY_PLATFORM =~ /mingw/
+# On Windows (mingw AND mswin) the .so MUST link the ruby DLL import
+# lib — symbols do not resolve at load otherwise.
+win = RUBY_PLATFORM =~ /(mingw|mswin)/
 $LIBS = $LIBS.sub("-lruby", "") unless win
 $DLDFLAGS << " -Wl,-undefined,dynamic_lookup" if RUBY_PLATFORM =~ /darwin/
 if archive_mode

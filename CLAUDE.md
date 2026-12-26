@@ -29,26 +29,47 @@ ledger/plan, live in the engine's
   `ruby/setup-ruby` `4.1` is 4.1.0 final (host builds since v1.350.0;
   v1.351.0's Windows 4.1.0 is mswin only — rubyinstaller2 has no
   4.1.0, so the ucrt Windows gems stay at 4.0) and compiles the
-  gnu/darwin exts from GA headers (no `ruby_abi_version`); the musl and
-  qemu cells compile inside `ruby:4.1-rc*` (4.1.0-preview2 — dev builds
-  whose `RUBY_DLN_CHECK_ABI` rejects GA-compiled exts). So the gnu 4.1
-  gem verifies on the host GA runtime and the musl/qemu 4.1 exts
-  verify/smoke inside the rc images that built them. Docker Hub's
-  stable `ruby:4.1` tags are blocked on Ruby 4.1.0 not compiling on
-  Alpine (docker-library/ruby#541); when they land, the rc mappings go
-  and both verifies move into `ruby:4.1-bookworm`/`-alpine`. Never
-  `gem install --force` in a verify cell: it bypasses
-  `required_ruby_version` and on 4.1 pulls ffi's ineligible prebuilt
-  gem (no `4.1/ffi_c`).
+  darwin exts from GA headers (no `ruby_abi_version`); the linux
+  (gnu + musl + qemu) cells compile inside `ruby:4.1-rc*`
+  (4.1.0-preview2 — dev builds whose `RUBY_DLN_CHECK_ABI` rejects
+  GA-compiled exts) and the shared workflow's verify-gems uses the
+  same resolved image per cell, so every 4.1 ext verifies on the
+  runtime kind that compiled it. Docker Hub's stable `ruby:4.1` tags
+  are blocked on Ruby 4.1.0 not compiling on Alpine
+  (docker-library/ruby#541); the shared `resolve-toolchain` action
+  falls back to the rc tag only while no stable tag exists and
+  retires itself when they land. Never `gem install --force` in a
+  verify cell: it bypasses `required_ruby_version` and on 4.1 pulls
+  ffi's ineligible prebuilt gem (no `4.1/ffi_c`).
 - Keep `ruby/setup-ruby` at the floating `@v1` tag — never pin it to a
   version or a SHA (owner rule: `@v1` tracks the newest ruby list,
   e.g. 4.1.0 the day it shipped).
+- The platform list, per-platform minor map and gnu glibc floors are
+  the SSOT in `lib/teptris/supported.rb` (`Teptris::Supported`:
+  `platforms`, `minors_for`, `minors_map`, `glibc_floor_for`). The
+  shared org release workflow reads them through its plan job; never
+  inline a platform, minor or floor list in a workflow or the
+  Rakefile (`rake gem:pack:<platform>` tasks derive from it).
 - Runtime dependency: `yeptris` (the family's YAML+JSON engine). Schema
   violations JSON is read with `Yeptris::JSON` (no `json` gem); it
   loads at require time — Kernel#require cannot run in a non-main
   Ractor on ruby 3.3, and Schema must stay Ractor-safe there.
-- Releases: dispatch `release.yml` with EMPTY `next_version` (tags the
-  current VERSION), batched train, RubyGems OIDC.
+- Releases: dispatch `release.yml` (a thin caller of the org-owned
+  `leptris/.github/.github/workflows/native-gem-release.yml` — bump,
+  plan, resolve-toolchain, build, assemble, verify-gems, publish, all
+  shared). EMPTY `next_version` tags the current VERSION; the bump
+  lands on main first, RubyGems OIDC, GitHub Release with gem assets.
+  `release-dryrun.yml` rehearses the matrix on release-machinery PRs
+  with `publish: false`; `gem-smoke.yml` runs on `workflow_run:
+  [release]`. The shared workflow calls `rake compile`, `rake
+  native:ext`, `rake gem:pack:<platform>`, `rake gem:source` and
+  `scripts/gem_smoke.rb`/`gem_verify.rb` (the contract in
+  `leptris/.github/docs/ruby-native-release.md`).
+- Windows Ruby 4.1 native bundles: none ship (ucrt gems stop at 4.0;
+  setup-ruby's Windows 4.1 is the mswin MSVC build, a different ABI).
+  CI carries a `mswin-4-1` leg that compiles the extension under
+  mswin 4.1 and loads `native_4_1`; the full suite there is blocked on
+  yeptris's mswin source build.
 - Every release is gated by a published-gem smoke: install from
   rubygems, `Teptris::TOML.load`, the 601-deep plan probe
   (`TeptrisExt.plan_build(rows, first_row)` with `[name, kind, sub]`

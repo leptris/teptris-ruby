@@ -18,7 +18,8 @@ jobs:
       matrix:
         # full 3.3/3.4/4.0 series on the three primary OSes plus 4.1
         # on linux/macos (no Windows 4.1 mingw-ucrt build exists yet —
-        # setup-ruby's Windows 4.1 is the mswin build, not rubyinstaller2);
+        # setup-ruby's Windows 4.1 is the mswin MSVC build, covered by
+        # the dedicated mswin-4-1 job below);
         # one minor each on the secondary arches to bound runner time
         include:
           - { os: ubuntu-latest,    ruby-version: '3.3' }
@@ -169,6 +170,33 @@ jobs:
               ruby scripts/roundtrip_assertions.rb
             '
 
+  # Ruby 4.1 on Windows is the mswin (MSVC) build: rubyinstaller2 has
+  # no 4.1 ucrt build, so no Windows 4.1 native gem ships (the ucrt
+  # platform gems stop at 4.0 — lib/teptris/supported.rb). This leg
+  # proves the engine + extension compile under the mswin 4.1 runtime
+  # and that the per-minor bundle (Init_native_4_1) loads. The full
+  # suite on mswin is blocked on the runtime dependency's own Windows
+  # source build (yeptris ships no mswin gem) — the leg stays at
+  # compile + native load until that lands.
+  mswin-4-1:
+    name: windows-latest ruby mswin-4.1
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 'mswin-4.1'
+          bundler-cache: false
+
+      - name: Compile engine + extension (MSVC)
+        shell: bash
+        run: rake compile
+
+      - name: Load the native 4.1 bundle
+        shell: bash
+        run: ruby -Ilib -e 'require "teptris/native_4_1"; puts "mswin 4.1 native OK"'
+
   # Windows Ruby 3.0 (x64-mingw32, the pre-ucrt msvcrt era): the last
   # RubyInstaller line without a ucrt build. Exploratory cell — wires
   # into the release matrix once green. Self-verifying: builds the
@@ -203,6 +231,32 @@ jobs:
       - uses: docker://rhysd/actionlint:latest
         with:
           args: -color
+
+  # The native-release contract gate: lib/teptris/supported.rb is the
+  # SSOT the shared org workflow (leptris/.github native-gem-release.yml)
+  # reads through its plan job. Run that same plan reader here on every
+  # PR — a platform, host minor or floor the shared workflow has no
+  # cell for fails HERE, before a release burns a version.
+  native-contract:
+    name: native-release contract (supported.rb vs shared plan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: leptris/.github
+          path: .org-shared
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Read the SSOT plan (drift assertion)
+        env:
+          GEM: teptris
+        run: ruby .org-shared/.github/scripts/native_plan.rb
 
   steep:
     name: steep (RBS signatures)

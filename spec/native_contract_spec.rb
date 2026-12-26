@@ -1,53 +1,114 @@
 # frozen_string_literal: true
 
-require "English"
+require "open3"
 require_relative "spec_helper"
 
-RSpec.describe "the native-layer contract SSOT (issue #197)" do
-  it "keeps the workflow minor lists derived from the constant" do
-    # the plan job consumes lib/teptris/supported.rb; no workflow may
-    # inline a minors list that drifts from it
-    source = File.read(File.expand_path("../lib/teptris/supported.rb", __dir__))
-    expect(source).to include("DEFAULT_MINORS")
-    expect(source).to include("MINORS_BY_PLATFORM")
-    matrix = File.read(File.expand_path("../.github/workflows/release-matrix.yml", __dir__))
-    expect(matrix).to include("needs.plan.outputs.minors_default")
-    expect(matrix).to include("needs.plan.outputs.minors_by_platform")
-    # the inline literals are gone (the plan job is the only source)
-    expect(matrix).not_to match(/MINORS_DEFAULT: "3\./)
-    expect(matrix).not_to match(/MINORS_BY_PLATFORM: "x64-mingw32:/)
+RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
+  lib = File.expand_path("../lib", __dir__)
+  workflow_dir = File.expand_path("../.github/workflows", __dir__)
+
+  it "exposes the shared org contract surface" do
+    expect(Teptris::Supported).to respond_to(:platforms)
+    expect(Teptris::Supported).to respond_to(:minors_for)
+    expect(Teptris::Supported).to respond_to(:minors_map)
+    expect(Teptris::Supported).to respond_to(:glibc_floor_for)
+    # the shared plan reader calls minors_map with no arguments
+    expect(Teptris::Supported.method(:minors_map).arity).to eq(0)
   end
 
-  it "builds the flat DOT-FREE bundle name for this ruby minor" do
-    maj = RbConfig::CONFIG["MAJOR"]
-    min = RbConfig::CONFIG["MINOR"]
-    # the contract shape: native_<major>_<minor>, flat under lib/teptris/
-    expect(RUBY_VERSION).to match(/\A#{maj}\.#{min}\./)
-    bundle = "native_#{maj}_#{min}.#{RbConfig::CONFIG["DLEXT"]}"
-    installed = File.exist?(File.expand_path("../lib/teptris/#{bundle}", __dir__))
-    # the prebuilt checkout compiles it; a bare source tree may not
-    # have run rake compile - assert the loader derives the same name
-    expect(bundle).to match(/\Anative_\d+_\d+\.(?:so|bundle|dll)\z/)
-    expect(installed).to be(true).or(be(false))
+  it "lists canonical RubyGems platform names (the shared topology union)" do
+    platforms = Teptris::Supported.platforms
+    expect(platforms).to include(
+      "powerpc64le-linux-gnu", "riscv64-linux-gnu",
+      "s390x-linux-gnu", "s390x-linux-musl",
+      "x86_64-linux-gnu", "x86_64-linux-musl",
+      "aarch64-linux-gnu", "aarch64-linux-musl",
+      "arm-linux-gnu", "arm-linux-musl",
+      "x86_64-darwin", "arm64-darwin",
+      "x64-mingw32", "x64-mingw-ucrt", "aarch64-mingw-ucrt"
+    )
+    # ppc64le- is not a RubyGems platform name (never selected by a
+    # real powerpc64le host)
+    expect(platforms).not_to include("ppc64le-linux-gnu")
+    platforms.each do |platform|
+      expect(Gem::Platform.new(platform).to_s).to eq(platform)
+    end
   end
 
-  it "covers every platform the train packs" do
-    platforms = %w[x64-mingw32 x64-mingw-ucrt aarch64-mingw-ucrt
-                   x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl
-                   aarch64-linux-musl arm-linux-gnu powerpc64le-linux-gnu
-                   s390x-linux-gnu x86_64-darwin arm64-darwin]
-    map = Teptris.minors_map(platforms)
-    platforms.each do |p|
-      entry = map.split.find { |row| row.start_with?("#{p}:") }
+  it "declares the per-platform minor policy as the gem-content truth" do
+    expect(Teptris::Supported::DEFAULT_MINORS).to eq(%w[3.3 3.4 4.0 4.1])
+    expect(Teptris::Supported.minors_for("x86_64-linux-gnu")).to eq(%w[3.3 3.4 4.0 4.1])
+    expect(Teptris::Supported.minors_for("riscv64-linux-gnu")).to eq(%w[3.3])
+    expect(Teptris::Supported.minors_for("x64-mingw32")).to eq(%w[3.0])
+    expect(Teptris::Supported.minors_for("x64-mingw-ucrt")).to eq(%w[3.1 3.2 3.3 3.4 4.0])
+    expect(Teptris::Supported.minors_for("aarch64-mingw-ucrt")).to eq(%w[3.4 4.0])
+    expect(Teptris::Supported.minors_for("arm-linux-musl")).to eq(%w[3.3])
+    expect(Teptris::Supported.minors_for("s390x-linux-musl")).to eq(%w[3.3])
+    Teptris::Supported.platforms.each do |platform|
+      minors = Teptris::Supported.minors_for(platform)
+      expect(minors).not_to be_empty
+      expect(minors).to all(match(/\A\d+\.\d+\z/))
+    end
+  end
+
+  it "emits the workflow minors_map shape from platforms/minors_for" do
+    map = Teptris::Supported.minors_map
+    Teptris::Supported.platforms.each do |platform|
+      entry = map.split.find { |row| row.start_with?("#{platform}:") }
       expect(entry).not_to be_nil
       minors = entry.split(":", 2).last.split("_")
-      expect(minors).to all(match(/\A\d+\.\d+\z/))
-      # the gem-content truth: the mingw32 gem carries only its 3.0
-      # DLL; everything else rides the default or the declared set
-      expect(minors).to eq(Teptris.minors_for(p))
+      expect(minors).to eq(Teptris::Supported.minors_for(platform))
     end
-    # the windows x64 cell compiles the union ladder
-    expect(Teptris.minors_ladder(%w[x64-mingw32 x64-mingw-ucrt]))
-      .to eq(%w[3.0 3.1 3.2 3.3 3.4 4.0])
+  end
+
+  it "declares the gnu glibc floors and nil elsewhere" do
+    floors = Teptris::Supported::GLIBC_FLOORS
+    expect(Teptris::Supported.glibc_floor_for("x86_64-linux-gnu")).to eq(14)
+    expect(Teptris::Supported.glibc_floor_for("aarch64-linux-gnu")).to eq(17)
+    expect(Teptris::Supported.glibc_floor_for("arm-linux-gnu")).to eq(4)
+    expect(Teptris::Supported.glibc_floor_for("powerpc64le-linux-gnu")).to eq(17)
+    expect(Teptris::Supported.glibc_floor_for("s390x-linux-gnu")).to eq(4)
+    expect(Teptris::Supported.glibc_floor_for("riscv64-linux-gnu")).to eq(41)
+    %w[x86_64-linux-musl aarch64-linux-musl arm-linux-musl s390x-linux-musl
+       x86_64-darwin arm64-darwin x64-mingw32 x64-mingw-ucrt aarch64-mingw-ucrt].each do |platform|
+      expect(Teptris::Supported.glibc_floor_for(platform)).to be_nil
+    end
+    expect(floors.keys - Teptris::Supported.platforms).to be_empty
+  end
+
+  it "loads standalone without gem dependencies" do
+    script = "print Teptris::Supported.platforms.size, ':', " \
+             "Teptris::Supported.minors_for('x64-mingw-ucrt').join(',')"
+    out, err, status = Open3.capture3(
+      RbConfig.ruby, "-I", lib, "-rteptris/supported", "-e", script
+    )
+    expect(status.success?).to be(true), err
+    expect(out).to eq("#{Teptris::Supported.platforms.size}:3.1,3.2,3.3,3.4,4.0")
+  end
+
+  it "keeps the release workflows thin callers — no inlined lists" do
+    %w[release.yml release-dryrun.yml gem-smoke.yml].each do |name|
+      src = File.read(File.join(workflow_dir, name))
+      Teptris::Supported.platforms.each do |platform|
+        expect(src).not_to include(platform), "#{name} inlines platform #{platform}"
+      end
+      %w[DEFAULT_MINORS MINORS_BY_PLATFORM GLIBC_FLOOR glibc_floor minors_map].each do |needle|
+        expect(src).not_to include(needle), "#{name} inlines #{needle}"
+      end
+    end
+    expect(File.read(File.join(workflow_dir, "release.yml")))
+      .to include("leptris/.github/.github/workflows/native-gem-release.yml@main")
+    expect(File.read(File.join(workflow_dir, "release-dryrun.yml")))
+      .to include("publish: false")
+    expect(File.read(File.join(workflow_dir, "gem-smoke.yml")))
+      .to include("leptris/.github/.github/workflows/native-gem-smoke.yml@main")
+  end
+
+  it "derives the Rakefile pack tasks from the SSOT (no platform copy)" do
+    rakefile = File.read(File.expand_path("../Rakefile", __dir__))
+    expect(rakefile).to include("Teptris::Supported.platforms")
+    Teptris::Supported.platforms.each do |platform|
+      expect(rakefile).not_to include(platform)
+    end
   end
 end
