@@ -195,7 +195,9 @@ jobs:
 
       - name: Load the native 4.1 bundle
         shell: bash
-        run: ruby -Ilib -e 'require "teptris/native_4_1"; puts "mswin 4.1 native OK"'
+        # the ext Init reads Teptris::Error/ParseError (teptris/error
+        # loads before the bundle; no runtime dependency needed)
+        run: ruby -Ilib -rteptris/error -e 'require "teptris/native_4_1"; puts "mswin 4.1 native OK"'
 
   # Windows Ruby 3.0 (x64-mingw32, the pre-ucrt msvcrt era): the last
   # RubyInstaller line without a ucrt build. Exploratory cell — wires
