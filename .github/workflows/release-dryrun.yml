@@ -1,29 +1,47 @@
-# Exercise the full release matrix - build, assemble, verify -
-# without bumping, tagging, or publishing. Dispatch on any branch to
-# catch release-only breakage before it burns a version number.
+# Exercise the full release matrix — plan, toolchain, build, assemble,
+# verify — without bumping, tagging, or publishing (publish: false).
+# Dispatch on any branch to catch release-only breakage before it burns
+# a version number, and rehearse automatically on PRs that touch the
+# release machinery.
 name: release-dryrun
 
 on:
   workflow_dispatch:
-  # a PR that touches the release machinery rehearses the whole
-  # matrix automatically - the 0.2.42 saga failed five real
-  # dispatches before the dry-run existed
   pull_request:
     paths:
-      - ".github/workflows/release-matrix.yml"
-      - ".github/workflows/release.yml"
-      - ".github/workflows/release-dryrun.yml"
-
-permissions:
-  contents: read
-  actions: read  # release-matrix's assemble pulls ext artifacts by run id
+      - '.github/workflows/release*.yml'
+      - '.github/workflows/gem-smoke.yml'
+      - 'lib/teptris/supported.rb'
+      - 'Rakefile'
+      - 'ext/**'
+      - 'scripts/gem_smoke.rb'
+      - 'scripts/gem_verify.rb'
+      - 'scripts/roundtrip_assertions.rb'
+      - 'scripts/ensure_runtime_deps.rb'
+      - 'scripts/ci_install_musl_deps.sh'
 
 concurrency:
-  group: release-matrix-${{ github.ref }}
-  cancel-in-progress: false
+  group: release-dryrun-${{ github.ref }}
+  cancel-in-progress: true
+
+# the called workflow's jobs declare contents/id-token/pull-requests
+# write; a reusable workflow call is rejected at startup when the
+# caller grants less than a nested job requests, even though the
+# publish job is skipped on publish: false (the bump step does no
+# push on a dry run)
+permissions:
+  contents: write
+  id-token: write
+  pull-requests: write
+  actions: read
 
 jobs:
-  matrix:
-    uses: ./.github/workflows/release-matrix.yml
+  release:
+    uses: leptris/.github/.github/workflows/native-gem-release.yml@main
     with:
-      ref: ${{ github.sha }}
+      gem: teptris
+      engine_repo: leptris/teptris
+      engine_version: '0.3.39'
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      publish: false
+    secrets: inherit
