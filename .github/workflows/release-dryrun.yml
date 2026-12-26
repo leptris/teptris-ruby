@@ -24,8 +24,15 @@ concurrency:
   group: release-dryrun-${{ github.ref }}
   cancel-in-progress: true
 
+# the called workflow's jobs declare contents/id-token/pull-requests
+# write; a reusable workflow call is rejected at startup when the
+# caller grants less than a nested job requests, even though the
+# publish job is skipped on publish: false (the bump step does no
+# push on a dry run)
 permissions:
-  contents: read
+  contents: write
+  id-token: write
+  pull-requests: write
   actions: read
 
 jobs:
