@@ -1,6 +1,5 @@
 pkg/
 tmp/
-Gemfile.lock
 .bundle/
 lib/libteptris.dylib
 Makefile

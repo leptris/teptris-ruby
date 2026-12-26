@@ -1,0 +1,148 @@
+PATH
+  remote: .
+  specs:
+    teptris (0.3.39.5)
+      yeptris (~> 0.6.51)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    bigdecimal (4.1.4)
+    diff-lcs (1.6.2)
+    ffi (1.17.4)
+    ffi (1.17.4-aarch64-linux-gnu)
+    ffi (1.17.4-aarch64-linux-musl)
+    ffi (1.17.4-aarch64-mingw-ucrt)
+    ffi (1.17.4-arm-linux-gnu)
+    ffi (1.17.4-arm-linux-musl)
+    ffi (1.17.4-arm64-darwin)
+    ffi (1.17.4-x64-mingw-ucrt)
+    ffi (1.17.4-x86-linux-gnu)
+    ffi (1.17.4-x86-linux-musl)
+    ffi (1.17.4-x86_64-darwin)
+    ffi (1.17.4-x86_64-linux-gnu)
+    ffi (1.17.4-x86_64-linux-musl)
+    racc (1.8.1)
+    rake (13.4.2)
+    rspec (3.13.2)
+      rspec-core (~> 3.13.0)
+      rspec-expectations (~> 3.13.0)
+      rspec-mocks (~> 3.13.0)
+    rspec-core (3.13.7)
+      rspec-support (~> 3.13.0)
+    rspec-expectations (3.13.6)
+      diff-lcs (>= 1.2.0, < 2.0)
+      rspec-support (~> 3.13.0)
+    rspec-mocks (3.13.9)
+      diff-lcs (>= 1.2.0, < 2.0)
+      rspec-support (~> 3.13.0)
+    rspec-support (3.13.8)
+    tomlib (0.7.3)
+      bigdecimal
+    tomlrb (3.0.0)
+    yeptris (0.6.119.5)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-aarch64-linux-gnu)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-aarch64-linux-musl)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-aarch64-mingw-ucrt)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-arm-linux-gnueabihf)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-arm-linux-musleabihf)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-arm64-darwin)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-powerpc64le-linux-gnu)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-riscv64-linux-gnu)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-s390x-linux-gnu)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-x64-mingw-ucrt)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-x64-mingw32)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-x86_64-darwin)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-x86_64-linux-gnu)
+      ffi (~> 1.15)
+    yeptris (0.6.119.5-x86_64-linux-musl)
+      ffi (~> 1.15)
+
+PLATFORMS
+  aarch64-linux-gnu
+  aarch64-linux-musl
+  aarch64-mingw-ucrt
+  arm-linux-gnu
+  arm-linux-gnueabihf
+  arm-linux-musl
+  arm-linux-musleabihf
+  arm64-darwin
+  powerpc64le-linux-gnu
+  riscv64-linux-gnu
+  ruby
+  s390x-linux-gnu
+  s390x-linux-musl
+  x64-mingw-ucrt
+  x64-mingw32
+  x86-linux-gnu
+  x86-linux-musl
+  x86_64-darwin
+  x86_64-linux-gnu
+  x86_64-linux-musl
+
+DEPENDENCIES
+  racc
+  rake
+  rspec
+  teptris!
+  tomlib
+  tomlrb
+
+CHECKSUMS
+  bigdecimal (4.1.4) sha256=786b23cdc1f7d300c68400d618781cf8c812a5eceb657e7792774569a8cae593
+  bundler (4.1.1) sha256=7a76aebebc2e476cbc1e11314200d7fe83c7398d6930f1d048e4d3dd2d0e93e3
+  diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
+  ffi (1.17.4) sha256=bcd1642e06f0d16fc9e09ac6d49c3a7298b9789bcb58127302f934e437d60acf
+  ffi (1.17.4-aarch64-linux-gnu) sha256=b208f06f91ffd8f5e1193da3cae3d2ccfc27fc36fba577baf698d26d91c080df
+  ffi (1.17.4-aarch64-linux-musl) sha256=9286b7a615f2676245283aef0a0a3b475ae3aae2bb5448baace630bb77b91f39
+  ffi (1.17.4-aarch64-mingw-ucrt) sha256=21dcf607bfd2098fffe214db4f721544b0c424afffb86e04bc058293131cc9e7
+  ffi (1.17.4-arm-linux-gnu) sha256=d6dbddf7cb77bf955411af5f187a65b8cd378cb003c15c05697f5feee1cb1564
+  ffi (1.17.4-arm-linux-musl) sha256=9d4838ded0465bef6e2426935f6bcc93134b6616785a84ffd2a3d82bc3cf6f95
+  ffi (1.17.4-arm64-darwin) sha256=19071aaf1419251b0a46852abf960e77330a3b334d13a4ab51d58b31a937001b
+  ffi (1.17.4-x64-mingw-ucrt) sha256=f6ff9618cfccc494138bddade27aa06c74c6c7bc367a1ea1103d80c2fcb9ed35
+  ffi (1.17.4-x86-linux-gnu) sha256=38e150df5f4ca555e25beca4090823ae09657bceded154e3c52f8631c1ed72cf
+  ffi (1.17.4-x86-linux-musl) sha256=fbeec0fc7c795bcf86f623bb18d31ea1820f7bd580e1703a3d3740d527437809
+  ffi (1.17.4-x86_64-darwin) sha256=aa70390523cf3235096cf64962b709b4cfbd5c082a2cb2ae714eb0fe2ccda496
+  ffi (1.17.4-x86_64-linux-gnu) sha256=9d3db14c2eae074b382fa9c083fe95aec6e0a1451da249eab096c34002bc752d
+  ffi (1.17.4-x86_64-linux-musl) sha256=3fdf9888483de005f8ef8d1cf2d3b20d86626af206cbf780f6a6a12439a9c49e
+  racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
+  rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
+  rspec (3.13.2) sha256=206284a08ad798e61f86d7ca3e376718d52c0bc944626b2349266f239f820587
+  rspec-core (3.13.7) sha256=c64ff16d9788119805cbc6a3f4b6d87cc22417c2d25976a3330de136896b5469
+  rspec-expectations (3.13.6) sha256=bf538ca6d367ff5b0d85a87fdb5c0c6038f2cd1308a0eeba07476caa02d22f35
+  rspec-mocks (3.13.9) sha256=ea5c7ff3054a6098ca6039aacef80aec69d5a8a3ef80be8fc88337359b672a30
+  rspec-support (3.13.8) sha256=e4160030309b7e3e9d9863dfe720a35dfcc577162f5402cd68fc8c5258a0ffd6
+  teptris (0.3.39.5)
+  tomlib (0.7.3) sha256=85e562eeaa40b2aca552a13515f41fc6ae9dc522154bc1089c8d3ef94dcebd9b
+  tomlrb (3.0.0) sha256=e7122820cbb9b940d1758eecb6d1d4ee97c582efa37f06e0100a97cb17a566f5
+  yeptris (0.6.119.5) sha256=86ae311973ab956f5c2a5b4bd565aec1c29eddeabba3fd911f4e84f25e91b79d
+  yeptris (0.6.119.5-aarch64-linux-gnu) sha256=0048237cd4960f0705400e37117a92340465abd2f64928208c1cadf5f35f72d1
+  yeptris (0.6.119.5-aarch64-linux-musl) sha256=d0a3673965d9906de903426dc783e74abb4fa04e03c0804a625bd2c3a08fb0fd
+  yeptris (0.6.119.5-aarch64-mingw-ucrt) sha256=81395f66045d6019f0d686036338659a0d7d34af059b906affe259c91208536e
+  yeptris (0.6.119.5-arm-linux-gnueabihf) sha256=784b81e9b2765fcf0ce76fa78866629e98ec7d4d3ddd162600ccfbf71cb483d7
+  yeptris (0.6.119.5-arm-linux-musleabihf) sha256=8d5e31d69e53043b1426c4676a8469aff2f589d23aad1375861c7d2b2d539f29
+  yeptris (0.6.119.5-arm64-darwin) sha256=9c022dce2d80d9ca0f0c349f90bd29926c77040dd9c6a2a63835777cc06475c1
+  yeptris (0.6.119.5-powerpc64le-linux-gnu) sha256=65bee347adc1a6dfd3c555a9dfeebdf28740b4f198b257820c5d579078783fb3
+  yeptris (0.6.119.5-riscv64-linux-gnu) sha256=3f25f35afd6594da91881501d08db3e57bbff0b6243cb076febb2719005c80d3
+  yeptris (0.6.119.5-s390x-linux-gnu) sha256=6ce3c31c9972981ac5b3e378106063c286ea40649ca93694c93d0fe434fd2dd7
+  yeptris (0.6.119.5-x64-mingw-ucrt) sha256=ed7282c011bfcf3f5d25fff6266c7c428fc483c3457bb4888f405b7da8d39d70
+  yeptris (0.6.119.5-x64-mingw32) sha256=c628e85198ebcfea554ee91272d9690a41ee59f6e22a268b4f88badfd189f10f
+  yeptris (0.6.119.5-x86_64-darwin) sha256=7076bb90846917ccb27798ae0ce809a229c47b4e5ad51c39428f1cee01a7c968
+  yeptris (0.6.119.5-x86_64-linux-gnu) sha256=0a76d708228bdb04296cfe10358d11b89a28439b09b79ff4b6cc1a90c2ee13c0
+  yeptris (0.6.119.5-x86_64-linux-musl) sha256=ed19be4efb43775e391c53240afa39d0668fa3b496a51dfbf266028bba9a3e9d
+
+BUNDLED WITH
+  4.1.1
