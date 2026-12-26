@@ -49,10 +49,11 @@ gem install teptris
 
 RubyGems resolves a prebuilt platform gem where one exists; every
 other platform (FreeBSD, OpenBSD, Solaris/illumos, any-glibc Linux,
-Windows Ruby 4.1) gets the source gem, which compiles the vendored
-engine and the extension with the installing Ruby's own toolchain — a
-C compiler is required and the install fails loudly without one (the
-extension is the binding; there is no pure-Ruby fallback).
+the Windows mswin build of Ruby) gets the source gem, which compiles
+the vendored engine and the extension with the installing Ruby's own
+toolchain — a C compiler is required and the install fails loudly
+without one (the extension is the binding; there is no pure-Ruby
+fallback).
 
 The platform list, the per-platform minor map and the gnu glibc floors
 live in `lib/teptris/supported.rb` — the single source of truth the
@@ -74,21 +75,20 @@ static, self-contained)
 |s390x-linux-musl | 3.3 | Alpine on IBM Z; qemu-emulated (no PGO), single minor (alpine 3.4+/4.0 s390x images not published)
 |x86_64-darwin, arm64-darwin (fat) | 3.3–4.1 | one ext per minor; macOS >= 11.0
 |x64-mingw32 (fat) | 3.0 | msvcrt-era RubyInstaller
-|x64-mingw-ucrt (fat) | 3.1–4.0 | one ext per Ruby minor
-|aarch64-mingw-ucrt (fat) | 3.4–4.0 | RubyInstaller ARM64 builds
-|ruby (source) | 3.0–4.1 | everything else — including 3.0–3.2 on fat platforms, Windows Ruby 4.1, and any minor on the emulated tier; compiles at install
+|x64-mingw-ucrt (fat) | 3.1–4.1 | one ext per Ruby minor; plain build (no PGO on Windows — see the Rakefile)
+|aarch64-mingw-ucrt (fat) | 3.4–4.1 | RubyInstaller ARM64 builds
+|ruby (source) | 3.0–4.1 | everything else — including 3.0–3.2 on fat platforms, the Windows mswin Ruby, and any minor on the emulated tier; compiles at install
 |===
 
 A native extension binds the Ruby minor that built it, so the fat
 gems ship one extension per minor, flat as
 `lib/teptris/native_<major>_<minor>`, and the loader picks yours.
-No Windows Ruby 4.1 native gem ships: the ucrt platform gems stop at
-4.0 (rubyinstaller2 has no 4.1 build) and setup-ruby's Windows 4.1 is
-the mswin MSVC build — a different ABI (a CI leg compiles the
-extension under mswin 4.1 to keep the build path honest). On a minor
-a platform gem does not carry, the LoadError names the remedy: install
-the source gem (`gem install teptris --platform ruby`), which compiles
-the vendored engine at install.
+The Windows ucrt gems carry 4.1 since RubyInstaller-4.1.0 (2026-12-26;
+teptris 0.3.39.6) — Ruby's mswin MSVC build is a different ABI and
+resolves to the source gem (a CI leg keeps that compile path honest).
+On a minor a platform gem does not carry, the LoadError names the
+remedy: install the source gem (`gem install teptris --platform
+ruby`), which compiles the vendored engine at install.
 
 Every prebuilt gem also carries the FULL ENGINE SOURCE at
 `ext/teptris_ext/engine` (beside the prebuilt extension): untar the
