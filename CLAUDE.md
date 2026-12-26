@@ -10,8 +10,8 @@ ledger/plan, live in the engine's
 
 ## Operating laws (this binding)
 
-- Version = `{engine version}.{binding iteration}` (current: 0.3.39.4 =
-  engine 0.3.39, iteration 4). The engine pin is
+- Version = `{engine version}.{binding iteration}` (current: 0.3.39.5 =
+  engine 0.3.39, iteration 5). The engine pin is
   `LIBTEPTRIS_VERSION` in the `Rakefile` — **a version bump moves the
   pin in the same PR**.
 - glibc platform gems publish as `*-linux-gnu` (`x86_64-linux-gnu`,
