@@ -185,10 +185,16 @@ task :compile do
   # build, train via `teptris format` over a generated corpus, then a
   # -fprofile-use rebuild. Measured +3-13% on the parse shapes
   # (benchmarks/LEDGER.md in the C repo). TEPTRIS_PGO=0 escapes to the
-  # plain single-stage build; QEMU is set inside an emulated cell
-  # (training under qemu costs minutes) and MSVC (mswin) has no
-  # build-pgo.sh flavor — both take the plain build.
-  if ENV["TEPTRIS_PGO"] != "0" && ENV["QEMU"].to_s.empty? && !mswin &&
+  # plain single-stage build. QEMU is set inside an emulated cell
+  # (training under qemu costs minutes); MSVC (mswin) has no
+  # build-pgo.sh flavor; and the mingw two-stage flow miscompiles
+  # dump_scalar's raise path (diag PR #158: the stage-2
+  # -Wmissing-profile wall with mangled .gcda paths feeds
+  # -fprofile-use garbage; TEPTRIS_PGO=0 allocates, initializes and
+  # raises cleanly) — every Windows build takes the plain build. The
+  # rule lives here, not in a workflow cell: the shared release
+  # workflow runs plain `rake compile` on its Windows cells.
+  if ENV["TEPTRIS_PGO"] != "0" && ENV["QEMU"].to_s.empty? && !(mingw || mswin) &&
      File.file?(File.join(cmake_src, "scripts/build-pgo.sh"))
     corpus = File.join(build, "bench-corpus")
     sh "python3 #{File.join(cmake_src, "scripts/gen_bench_corpus.py")} #{corpus}"

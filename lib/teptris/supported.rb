@@ -37,15 +37,16 @@ module Teptris::Supported
 
   # Platforms whose minor set differs from DEFAULT_MINORS: the windows
   # legacy-DLL ladder (a PE DLL binds its build Ruby's runtime, so
-  # mingw32 carries only 3.0), the ucrt sets (the Windows ucrt sets
-  # stop at 4.0: there is no Windows 4.1 mingw-ucrt build yet —
-  # setup-ruby's Windows 4.1 is the mswin build, which the ucrt gems
-  # cannot use), and the emulated single-minor tiers (qemu training
-  # costs minutes; one gem beats none).
+  # mingw32 carries only 3.0), the ucrt sets (they carry 4.1 since
+  # RubyInstaller-4.1.0-1, 2026-12-26 — setup-ruby serves it for `4.1`
+  # since v1.352.0; before that its Windows 4.1 was the mswin MSVC
+  # build, a different ABI the ucrt gems cannot use), and the emulated
+  # single-minor tiers (qemu training costs minutes; one gem beats
+  # none).
   MINORS_BY_PLATFORM = {
     "x64-mingw32" => %w[3.0],
-    "x64-mingw-ucrt" => %w[3.1 3.2 3.3 3.4 4.0],
-    "aarch64-mingw-ucrt" => %w[3.4 4.0],
+    "x64-mingw-ucrt" => %w[3.1 3.2 3.3 3.4 4.0 4.1],
+    "aarch64-mingw-ucrt" => %w[3.4 4.0 4.1],
     "arm-linux-musl" => %w[3.3],
     "s390x-linux-musl" => %w[3.3],
     "riscv64-linux-gnu" => %w[3.3]

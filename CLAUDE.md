@@ -10,8 +10,8 @@ ledger/plan, live in the engine's
 
 ## Operating laws (this binding)
 
-- Version = `{engine version}.{binding iteration}` (current: 0.3.39.5 =
-  engine 0.3.39, iteration 5). The engine pin is
+- Version = `{engine version}.{binding iteration}` (current: 0.3.39.6 =
+  engine 0.3.39, iteration 6). The engine pin is
   `LIBTEPTRIS_VERSION` in the `Rakefile` — **a version bump moves the
   pin in the same PR**.
 - glibc platform gems publish as `*-linux-gnu` (`x86_64-linux-gnu`,
@@ -27,20 +27,21 @@ ledger/plan, live in the engine's
   healthy.
 - Verify every 4.1 ext on the runtime kind that compiled it.
   `ruby/setup-ruby` `4.1` is 4.1.0 final (host builds since v1.350.0;
-  v1.351.0's Windows 4.1.0 is mswin only — rubyinstaller2 has no
-  4.1.0, so the ucrt Windows gems stay at 4.0) and compiles the
-  darwin exts from GA headers (no `ruby_abi_version`); the linux
-  (gnu + musl + qemu) cells compile inside `ruby:4.1-rc*`
-  (4.1.0-preview2 — dev builds whose `RUBY_DLN_CHECK_ABI` rejects
-  GA-compiled exts) and the shared workflow's verify-gems uses the
-  same resolved image per cell, so every 4.1 ext verifies on the
-  runtime kind that compiled it. Docker Hub's stable `ruby:4.1` tags
-  are blocked on Ruby 4.1.0 not compiling on Alpine
-  (docker-library/ruby#541); the shared `resolve-toolchain` action
-  falls back to the rc tag only while no stable tag exists and
-  retires itself when they land. Never `gem install --force` in a
-  verify cell: it bypasses `required_ruby_version` and on 4.1 pulls
-  ffi's ineligible prebuilt gem (no `4.1/ffi_c`).
+  the Windows ucrt RubyInstaller 4.1.0 since v1.352.0 — RubyInstaller-
+  4.1.0-1, 2026-12-26) and compiles the darwin and Windows ucrt exts
+  from GA headers (no `ruby_abi_version`); the linux (gnu + musl +
+  qemu) cells compile inside `ruby:4.1-rc*` (4.1.0-preview2 — dev
+  builds whose `RUBY_DLN_CHECK_ABI` rejects GA-compiled exts) and the
+  shared workflow's verify-gems uses the same resolved image per cell,
+  so every 4.1 ext verifies on the runtime kind that compiled it.
+  Docker Hub's stable `ruby:4.1` tags were blocked on Ruby 4.1.0 not
+  compiling on Alpine (docker-library/ruby#541, merged 2026-12-26 —
+  the tags publish after docker-library's rebuild); the shared
+  `resolve-toolchain` action falls back to the rc tag only while no
+  stable tag exists and retires itself when they land. Never
+  `gem install --force` in a verify cell: it bypasses
+  `required_ruby_version` and on 4.1 pulls ffi's ineligible prebuilt
+  gem (no `4.1/ffi_c`).
 - Keep `ruby/setup-ruby` at the floating `@v1` tag — never pin it to a
   version or a SHA (owner rule: `@v1` tracks the newest ruby list,
   e.g. 4.1.0 the day it shipped).
@@ -65,11 +66,14 @@ ledger/plan, live in the engine's
   native:ext`, `rake gem:pack:<platform>`, `rake gem:source` and
   `scripts/gem_smoke.rb`/`gem_verify.rb` (the contract in
   `leptris/.github/docs/ruby-native-release.md`).
-- Windows Ruby 4.1 native bundles: none ship (ucrt gems stop at 4.0;
-  setup-ruby's Windows 4.1 is the mswin MSVC build, a different ABI).
-  CI carries a `mswin-4-1` leg that compiles the extension under
-  mswin 4.1 and loads `native_4_1`; the full suite there is blocked on
-  yeptris's mswin source build.
+- Windows Ruby 4.1: the ucrt gems carry `native_4_1` (x64-mingw-ucrt
+  3.1–4.1, aarch64-mingw-ucrt 3.4–4.1) built with the RubyInstaller
+  4.1.0 ucrt toolchain; CI runs windows-latest and windows-11-arm
+  ruby 4.1 legs plus a `mswin-4-1` leg (the MSVC build is a different
+  ABI with no gem — compile + native load only; the full suite there
+  is blocked on yeptris's mswin source build). Every Windows build
+  takes the plain no-PGO build — the rule lives in the Rakefile (the
+  mingw two-stage PGO flow miscompiles dump_scalar's raise path).
 - Every release is gated by a published-gem smoke: install from
   rubygems, `Teptris::TOML.load`, the 601-deep plan probe
   (`TeptrisExt.plan_build(rows, first_row)` with `[name, kind, sub]`

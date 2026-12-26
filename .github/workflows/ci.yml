@@ -16,10 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # full 3.3/3.4/4.0 series on the three primary OSes plus 4.1
-        # on linux/macos (no Windows 4.1 mingw-ucrt build exists yet —
-        # setup-ruby's Windows 4.1 is the mswin MSVC build, covered by
-        # the dedicated mswin-4-1 job below);
+        # full 3.3/3.4/4.0/4.1 series on the three primary OSes (Windows
+        # 4.1 is the RubyInstaller ucrt build since setup-ruby v1.352.0;
+        # the mswin MSVC 4.1 build has its own leg below);
         # one minor each on the secondary arches to bound runner time
         include:
           - { os: ubuntu-latest,    ruby-version: '3.3' }
@@ -33,9 +32,11 @@ jobs:
           - { os: windows-latest,   ruby-version: '3.3' }
           - { os: windows-latest,   ruby-version: '3.4' }
           - { os: windows-latest,   ruby-version: '4.0' }
+          - { os: windows-latest,   ruby-version: '4.1' }
           - { os: macos-15-intel,   ruby-version: '3.3' }
           - { os: ubuntu-24.04-arm, ruby-version: '3.4' }
           - { os: windows-11-arm,   ruby-version: '4.0' }
+          - { os: windows-11-arm,   ruby-version: '4.1' }
     steps:
       - uses: actions/checkout@v7
 
@@ -49,26 +50,14 @@ jobs:
 
       - name: Compile (two-stage PGO) + specs
         shell: bash
-        # windows x64-mingw-ucrt + ruby 4.0: the two-stage PGO build
-        # miscompiles dump_scalar's raise path (diag PR #158: with
-        # TEPTRIS_PGO=0 the identical code allocs, initializes and
-        # raises cleanly; the stage-2 -Wmissing-profile wall with
-        # mangled D~\a .gcda paths shows the mingw PGO flow feeding
-        # -fprofile-use garbage). Not a library bug — leave PGO off
-        # for this one cell until the toolchain flow is fixed. The
-        # decision is a shell conditional, NOT an env expression:
-        # GHA coerces an expression result of '0' to the string
-        # "false", which the Rakefile's != "0" check silently treats
-        # as PGO-on (burned one CI round).
+        # Windows takes the plain build — the Rakefile owns that rule
+        # (the mingw two-stage PGO flow miscompiles dump_scalar's raise
+        # path, diag PR #158; MSVC has no build-pgo flavor)
         run: |
           if ! command -v ninja >/dev/null 2>&1 && command -v choco >/dev/null 2>&1; then
             choco install -y ninja
           fi
-          if [ "${{ matrix.os }}/${{ matrix.ruby-version }}" = "windows-latest/4.0" ]; then
-            TEPTRIS_PGO=0 rake compile
-          else
-            rake compile
-          fi
+          rake compile
           bundle exec rspec --format progress
 
   # The musl flavor the release ships (alpine container): validates the
@@ -170,14 +159,15 @@ jobs:
               ruby scripts/roundtrip_assertions.rb
             '
 
-  # Ruby 4.1 on Windows is the mswin (MSVC) build: rubyinstaller2 has
-  # no 4.1 ucrt build, so no Windows 4.1 native gem ships (the ucrt
-  # platform gems stop at 4.0 — lib/teptris/supported.rb). This leg
-  # proves the engine + extension compile under the mswin 4.1 runtime
-  # and that the per-minor bundle (Init_native_4_1) loads. The full
-  # suite on mswin is blocked on the runtime dependency's own Windows
-  # source build (yeptris ships no mswin gem) — the leg stays at
-  # compile + native load until that lands.
+  # Ruby 4.1 on Windows also exists as the mswin (MSVC) build — a
+  # different ABI that no platform gem targets (the ucrt gems carry 4.1
+  # since RubyInstaller-4.1.0-1; mswin users get the source gem). This
+  # leg keeps the MSVC build path honest: the engine + extension
+  # compile under the mswin 4.1 runtime and the per-minor bundle
+  # (Init_native_4_1) loads. The full suite on mswin is blocked on the
+  # runtime dependency's own Windows source build (yeptris ships no
+  # mswin gem) — the leg stays at compile + native load until that
+  # lands.
   mswin-4-1:
     name: windows-latest ruby mswin-4.1
     runs-on: windows-latest
