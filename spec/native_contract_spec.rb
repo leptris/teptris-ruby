@@ -40,8 +40,8 @@ RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
     expect(Teptris::Supported.minors_for("x86_64-linux-gnu")).to eq(%w[3.3 3.4 4.0 4.1])
     expect(Teptris::Supported.minors_for("riscv64-linux-gnu")).to eq(%w[3.3])
     expect(Teptris::Supported.minors_for("x64-mingw32")).to eq(%w[3.0])
-    expect(Teptris::Supported.minors_for("x64-mingw-ucrt")).to eq(%w[3.1 3.2 3.3 3.4 4.0])
-    expect(Teptris::Supported.minors_for("aarch64-mingw-ucrt")).to eq(%w[3.4 4.0])
+    expect(Teptris::Supported.minors_for("x64-mingw-ucrt")).to eq(%w[3.1 3.2 3.3 3.4 4.0 4.1])
+    expect(Teptris::Supported.minors_for("aarch64-mingw-ucrt")).to eq(%w[3.4 4.0 4.1])
     expect(Teptris::Supported.minors_for("arm-linux-musl")).to eq(%w[3.3])
     expect(Teptris::Supported.minors_for("s390x-linux-musl")).to eq(%w[3.3])
     Teptris::Supported.platforms.each do |platform|
@@ -83,7 +83,7 @@ RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
       RbConfig.ruby, "-I", lib, "-rteptris/supported", "-e", script
     )
     expect(status.success?).to be(true), err
-    expect(out).to eq("#{Teptris::Supported.platforms.size}:3.1,3.2,3.3,3.4,4.0")
+    expect(out).to eq("#{Teptris::Supported.platforms.size}:3.1,3.2,3.3,3.4,4.0,4.1")
   end
 
   it "keeps the release workflows thin callers — no inlined lists" do
