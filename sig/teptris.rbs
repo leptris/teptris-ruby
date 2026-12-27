@@ -145,6 +145,8 @@ module Teptris
                                 :native | :string datetime_policy,
                                 ?kind: Symbol) -> void
 
+    def self._validate_strict!: (untyped strict) -> void
+
     def self._safe_load_opts: (untyped safe_load,
                                :native | :string datetime_policy)
                              -> Hash[Symbol, untyped]?
@@ -214,9 +216,13 @@ module TeptrisExt
 
   def self.load_lazy_batch: (Array[String] tomls) -> Array[LazyValue]
 
-  def self.load_doc: (String toml) -> untyped
+  def self.load_doc: (String toml, ?Hash[Symbol, untyped]? opts) -> untyped
 
   def self.dump_doc: (untyped doc) -> String
+
+  # the recovery pass's diagnostics as Symbol-keyed Hashes (status,
+  # line, column, message, span) - Teptris::TOML.validate wraps them
+  def self.diagnostics: (String toml) -> Array[Hash[Symbol, untyped]]
 
   def self.dump: (untyped obj) -> String
 

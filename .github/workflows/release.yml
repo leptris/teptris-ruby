@@ -29,7 +29,7 @@ jobs:
     with:
       gem: teptris
       engine_repo: leptris/teptris
-      engine_version: '0.3.39'
+      engine_version: '0.3.40'
       next_version: ${{ inputs.next_version || '' }}
       ref: ''
       publish: true
