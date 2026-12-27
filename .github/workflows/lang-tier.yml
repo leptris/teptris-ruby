@@ -20,6 +20,22 @@ concurrency:
 jobs:
   ruby-vs-tomlib-tomlrb:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # issue #229: the 4.1 tier is measured, with and without YJIT
+        include:
+          - ruby-version: '3.3'
+            label: 'ruby 3.3'
+            yjit: '0'
+          - ruby-version: '4.1'
+            label: 'ruby 4.1'
+            yjit: '0'
+          - ruby-version: '4.1'
+            label: 'ruby 4.1 + YJIT'
+            yjit: '1'
+    env:
+      RUBY_YJIT_ENABLE: ${{ matrix.yjit }}
     steps:
       - uses: actions/checkout@v7
 
@@ -32,7 +48,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.3'
+          ruby-version: ${{ matrix.ruby-version }}
           bundler-cache: true
 
       - name: Compile the extension (engine vendors from the pin)
