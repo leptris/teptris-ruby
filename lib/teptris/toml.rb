@@ -42,15 +42,6 @@ module Teptris::TOML
       TeptrisExt.dump_doc(doc)
     end
 
-    # Multi-error validation (issue #249): every error the engine's
-    # recovery pass confirms, in source order, as Teptris::Diagnostic
-    # objects ([] = valid). load/safe_load keep raising the first error.
-    def validate(toml)
-      raise ArgumentError, "input must be a String" unless toml.is_a?(String)
-
-      TeptrisExt.diagnostics(toml).map { |h| Teptris::Diagnostic.new(h) }
-    end
-
     # Safe-load shaped entry point for frameworks: permitted_classes
     # restricts datetime materialization (raise when a value would
     # materialize an unpermitted class); datetime_policy :string keeps
@@ -60,6 +51,7 @@ module Teptris::TOML
       unless %i[native string].include?(datetime_policy)
         raise ArgumentError, "datetime_policy must be :native or :string"
       end
+
       _validate_strict!(strict)
 
       # @type var opts: Hash[Symbol, untyped]
@@ -219,12 +211,8 @@ module Teptris::TOML
 
     private
 
-    # strict: :toml_1_0 takes the engine's strict TOML 1.0 grammar
-    # mode: the constructs TOML 1.1 legalized (\e and \xNN escapes,
-    # optional seconds in times, inline-table newlines/comments/trailing
-    # commas) are rejected with Teptris::ParseError, so an accepted
-    # document is portable to a TOML 1.0-only parser. nil = the default
-    # permissive TOML 1.1 superset.
+    # strict: :toml_1_0 = the engine's strict TOML 1.0 grammar (the 1.1
+    # extensions reject with ParseError); nil = the permissive default.
     def _validate_strict!(strict)
       return if strict.nil? || strict == :toml_1_0
 

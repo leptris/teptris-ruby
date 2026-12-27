@@ -17,7 +17,7 @@ RSpec.describe "strict TOML 1.0 mode" do
       "s = \"\\x41\"\n",
       "t = 07:32\n",
       "x = { a = 1, }\n",
-      "x = { a = 1,\n  b = 2 }\n",
+      "x = { a = 1,\n  b = 2 }\n"
     ].each do |src|
       expect { Teptris::TOML.load(src, strict: :toml_1_0) }
         .to raise_error(Teptris::ParseError)

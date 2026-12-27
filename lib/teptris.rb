@@ -7,6 +7,7 @@ require_relative "teptris/supported"
 require_relative "teptris/error"
 require_relative "teptris/descriptor"
 require_relative "teptris/toml"
+require_relative "teptris/diagnostics"
 require_relative "teptris/schema"
 
 # The native-layer contract (issue #197): one DOT-FREE bundle per

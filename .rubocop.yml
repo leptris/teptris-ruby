@@ -56,10 +56,13 @@ Metrics/CyclomaticComplexity:
   Max: 12
 Metrics/PerceivedComplexity:
   Max: 14
+# Teptris::TOML is the binding's one public surface (load/dump/batch/
+# edit/diagnostics); the strict-mode keyword and the retained-document
+# faces (0.3.40) put its singleton class past 130 - 150 names that.
 Metrics/ModuleLength:
-  Max: 130
+  Max: 150
 Metrics/ClassLength:
-  Max: 130
+  Max: 150
 Metrics/AbcSize:
   Max: 50
 
@@ -71,3 +74,9 @@ Metrics/BlockLength:
 Lint/SuppressedException:
   Exclude:
     - "Rakefile"
+
+# The strict TOML 1.0 grammar mode is spelled :toml_1_0 by API contract
+# (the engine's API-CONVENTIONS.md) — a version, not a numbered variable.
+Naming/VariableNumber:
+  AllowedPatterns:
+    - "toml_1_0"
