@@ -32,6 +32,34 @@ module Teptris
     def initialize: (String message, ?Integer line, ?Integer column, ?Array[Integer]? span) -> void
   end
 
+  # One statement span from a load_doc source map (issue #250).
+  class Span
+    attr_reader kind: Symbol
+    attr_reader start: Integer
+    attr_reader end: Integer
+    attr_reader line: Integer
+    attr_reader column: Integer
+    attr_reader key: String?
+    attr_reader key_start: Integer
+    attr_reader key_end: Integer
+    attr_reader value_start: Integer
+    attr_reader value_end: Integer
+
+    def initialize: (Hash[Symbol, untyped] hash) -> void
+    def keyvalue?: () -> bool
+  end
+
+  # One diagnostic from TOML.validate (issue #249).
+  class Diagnostic
+    attr_reader status: Integer
+    attr_reader line: Integer
+    attr_reader column: Integer
+    attr_reader message: String
+    attr_reader span: Array[Integer]
+
+    def initialize: (Hash[Symbol, untyped] hash) -> void
+  end
+
   # A compiled JSON Schema (the 2020-12 practical subset). Compile
   # once, validate many: Violation carries the materialized TOML
   # path, the schema path, and the message.
@@ -74,6 +102,7 @@ module Teptris
     def self.load: (String toml, ?strict: Symbol?) -> Hash[String, untyped]
     def self.load_doc: (String toml, ?strict: Symbol?) -> untyped
     def self.dump_doc: (untyped doc) -> String
+    def self.validate: (String toml) -> Array[Diagnostic]
 
     def self.load_file: (String path, ?strict: Symbol?) -> Hash[String, untyped]
 
