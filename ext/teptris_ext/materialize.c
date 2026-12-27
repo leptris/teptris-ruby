@@ -266,6 +266,7 @@ static VALUE obj_from_node(const teptris_node *n, unsigned flags,
 struct gvl_parse_arg {
     const char *data;
     size_t len;
+    const teptris_options *opts;
     teptris_document **doc;
     teptris_status st;
 };
@@ -273,8 +274,23 @@ struct gvl_parse_arg {
 static void *parse_without_gvl(void *p)
 {
     struct gvl_parse_arg *a = (struct gvl_parse_arg *)p;
-    a->st = teptris_parse(a->data, a->len, NULL, a->doc);
+    a->st = teptris_parse(a->data, a->len, a->opts, a->doc);
     return NULL;
+}
+
+/* Engine-level parse options: opts[:strict_toml_1_0] truthy takes the
+ * strict TOML 1.0 grammar mode (TEPTRIS_OPT_STRICT_TOML_1_0). Fills
+ * *out and returns it when a flag is set, else NULL (the default
+ * permissive parse path). */
+static const teptris_options *engine_opts_from(VALUE opts,
+                                               teptris_options *out)
+{
+    if (NIL_P(opts)) return NULL;
+    VALUE strict = rb_hash_aref(opts, ID2SYM(rb_intern("strict_toml_1_0")));
+    if (!RTEST(strict)) return NULL;
+    memset(out, 0, sizeof(*out));
+    out->flags = TEPTRIS_OPT_STRICT_TOML_1_0;
+    return out;
 }
 
 
@@ -298,7 +314,9 @@ static VALUE ext_load(int argc, VALUE *argv, VALUE self) {
     char *cbuf = ALLOC_N(char, (size_t)len + 1);
     memcpy(cbuf, RSTRING_PTR(str), (size_t)len);
     teptris_document *doc = NULL;
-    struct gvl_parse_arg arg = {cbuf, (size_t)len, &doc, TEPTRIS_OK};
+    teptris_options eopts;
+    const teptris_options *eoptsp = engine_opts_from(opts, &eopts);
+    struct gvl_parse_arg arg = {cbuf, (size_t)len, eoptsp, &doc, TEPTRIS_OK};
     rb_thread_call_without_gvl(parse_without_gvl, &arg, RUBY_UBF_IO, NULL);
     if (arg.st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
@@ -343,13 +361,17 @@ static const rb_data_type_t doc_owner_type = {
     {0, doc_owner_free, doc_owner_size, NULL, 0},
     NULL, NULL, RUBY_TYPED_FREE_IMMEDIATELY};
 
-static VALUE ext_load_doc(VALUE self, VALUE str) {
+static VALUE ext_load_doc(int argc, VALUE *argv, VALUE self) {
+    VALUE str, opts;
+    rb_scan_args(argc, argv, "11", &str, &opts);
     StringValue(str);
     long len = RSTRING_LEN(str);
     char *cbuf = ALLOC_N(char, (size_t)len + 1);
     memcpy(cbuf, RSTRING_PTR(str), (size_t)len);
     teptris_document *doc = NULL;
-    struct gvl_parse_arg arg = {cbuf, (size_t)len, &doc, TEPTRIS_OK};
+    teptris_options eopts;
+    const teptris_options *eoptsp = engine_opts_from(opts, &eopts);
+    struct gvl_parse_arg arg = {cbuf, (size_t)len, eoptsp, &doc, TEPTRIS_OK};
     rb_thread_call_without_gvl(parse_without_gvl, &arg, RUBY_UBF_IO, NULL);
     if (arg.st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
@@ -1390,7 +1412,7 @@ void TEPTRIS_INIT_SYMBOL(void) {
      * allocator-undefine warning on reload) */
     rb_undef_alloc_func(cDoc);
     rb_define_module_function(m, "load", ext_load, -1);
-    rb_define_module_function(m, "load_doc", ext_load_doc, 1);
+    rb_define_module_function(m, "load_doc", ext_load_doc, -1);
     rb_define_module_function(m, "dump_doc", ext_dump_doc, 1);
     rb_define_module_function(m, "load_lazy", ext_load_lazy, 1);
     rb_define_module_function(m, "load_batch", ext_load_batch, -1);
@@ -1510,7 +1532,7 @@ static VALUE ext_schema_validate(VALUE self, VALUE rsch, VALUE str) {
     char *cbuf = ALLOC_N(char, (size_t)len + 1);
     memcpy(cbuf, RSTRING_PTR(str), (size_t)len);
     teptris_document *doc = NULL;
-    struct gvl_parse_arg arg = {cbuf, (size_t)len, &doc, TEPTRIS_OK};
+    struct gvl_parse_arg arg = {cbuf, (size_t)len, NULL, &doc, TEPTRIS_OK};
     rb_thread_call_without_gvl(parse_without_gvl, &arg, RUBY_UBF_IO, NULL);
     if (arg.st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
