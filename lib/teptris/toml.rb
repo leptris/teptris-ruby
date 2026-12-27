@@ -42,6 +42,15 @@ module Teptris::TOML
       TeptrisExt.dump_doc(doc)
     end
 
+    # Multi-error validation (issue #249): every error the engine's
+    # recovery pass confirms, in source order, as Teptris::Diagnostic
+    # objects ([] = valid). load/safe_load keep raising the first error.
+    def validate(toml)
+      raise ArgumentError, "input must be a String" unless toml.is_a?(String)
+
+      TeptrisExt.diagnostics(toml).map { |h| Teptris::Diagnostic.new(h) }
+    end
+
     # Safe-load shaped entry point for frameworks: permitted_classes
     # restricts datetime materialization (raise when a value would
     # materialize an unpermitted class); datetime_policy :string keeps

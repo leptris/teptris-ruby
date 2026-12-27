@@ -398,6 +398,109 @@ static VALUE ext_dump_doc(VALUE self, VALUE rbdoc) {
     return out;
 }
 
+static VALUE cSpan; /* Teptris::Span (defined in lib/teptris/error.rb) */
+
+static VALUE span_kind_sym(teptris_span_kind k) {
+    switch (k) {
+    case TEPTRIS_SPAN_KEYVALUE: return ID2SYM(rb_intern("keyvalue"));
+    case TEPTRIS_SPAN_TABLE: return ID2SYM(rb_intern("table"));
+    case TEPTRIS_SPAN_TABLE_ARRAY: return ID2SYM(rb_intern("table_array"));
+    case TEPTRIS_SPAN_COMMENT: return ID2SYM(rb_intern("comment"));
+    default: return Qnil;
+    }
+}
+
+static VALUE span_hash(const teptris_span_entry *e) {
+    VALUE h = rb_hash_new();
+    rb_hash_aset(h, ID2SYM(rb_intern("kind")), span_kind_sym(e->kind));
+    rb_hash_aset(h, ID2SYM(rb_intern("start")), SIZET2NUM(e->start_offset));
+    rb_hash_aset(h, ID2SYM(rb_intern("end")), SIZET2NUM(e->end_offset));
+    rb_hash_aset(h, ID2SYM(rb_intern("line")), SIZET2NUM(e->line));
+    rb_hash_aset(h, ID2SYM(rb_intern("column")), SIZET2NUM(e->column));
+    rb_hash_aset(h, ID2SYM(rb_intern("key")),
+                 e->key != NULL ? rb_utf8_str_new(e->key, (long)e->key_len)
+                                : Qnil);
+    rb_hash_aset(h, ID2SYM(rb_intern("key_start")), SIZET2NUM(e->key_start));
+    rb_hash_aset(h, ID2SYM(rb_intern("key_end")), SIZET2NUM(e->key_end));
+    rb_hash_aset(h, ID2SYM(rb_intern("value_start")),
+                 SIZET2NUM(e->value_start));
+    rb_hash_aset(h, ID2SYM(rb_intern("value_end")), SIZET2NUM(e->value_end));
+    return h;
+}
+
+static doc_owner *doc_self(VALUE self) {
+    doc_owner *d;
+    TypedData_Get_Struct(self, doc_owner, &doc_owner_type, d);
+    return d;
+}
+
+/* Doc#sourcemap: the byte-exact statement spans of the document's
+ * source as an Array of Teptris::Span (issue #250). */
+static VALUE doc_sourcemap(VALUE self) {
+    doc_owner *d = doc_self(self);
+    teptris_sourcemap *m = teptris_document_sourcemap(d->doc);
+    if (m == NULL) raise_teptris("source map unavailable");
+    size_t n = teptris_sourcemap_count(m);
+    VALUE out = rb_ary_new_capa((long)n);
+    for (size_t i = 0; i < n; i++) {
+        teptris_span_entry e;
+        if (teptris_sourcemap_get(m, i, &e) != TEPTRIS_OK) break;
+        rb_ary_push(out, rb_funcall(cSpan, rb_intern("new"), 1,
+                                    span_hash(&e)));
+    }
+    teptris_sourcemap_free(m);
+    return out;
+}
+
+/* Doc#span(path): [value_start, value_end] byte offsets of the value
+ * for a dotted path (same textual path rules as Teptris::TOML.edit);
+ * nil when no statement matches. */
+static VALUE doc_span(VALUE self, VALUE path) {
+    doc_owner *d = doc_self(self);
+    StringValue(path);
+    teptris_sourcemap *m = teptris_document_sourcemap(d->doc);
+    if (m == NULL) raise_teptris("source map unavailable");
+    teptris_span_entry e;
+    teptris_status st = teptris_sourcemap_find(
+        m, RSTRING_PTR(path), (size_t)RSTRING_LEN(path), &e);
+    teptris_sourcemap_free(m);
+    if (st != TEPTRIS_OK) return Qnil;
+    VALUE range = rb_ary_new_capa(2);
+    rb_ary_push(range, SIZET2NUM(e.value_start));
+    rb_ary_push(range, SIZET2NUM(e.value_end));
+    return range;
+}
+
+/* TeptrisExt.diagnostics(toml): every diagnostic the recovery pass
+ * confirms, in source order, as an Array of Symbol-keyed Hashes
+ * (issue #249). The default parse path is unchanged. */
+static VALUE ext_diagnostics(VALUE self, VALUE str) {
+    StringValue(str);
+    teptris_diagnostics *d = NULL;
+    teptris_status st = teptris_parse_diagnostics(
+        RSTRING_PTR(str), (size_t)RSTRING_LEN(str), NULL, &d);
+    if (d == NULL) raise_teptris("out of memory");
+    size_t n = teptris_diagnostics_count(d);
+    VALUE out = rb_ary_new_capa((long)n);
+    for (size_t i = 0; i < n; i++) {
+        const teptris_error *e = teptris_diagnostics_at(d, i);
+        VALUE h = rb_hash_new();
+        rb_hash_aset(h, ID2SYM(rb_intern("status")), INT2NUM((int)e->status));
+        rb_hash_aset(h, ID2SYM(rb_intern("line")), SIZET2NUM(e->line));
+        rb_hash_aset(h, ID2SYM(rb_intern("column")), SIZET2NUM(e->column));
+        rb_hash_aset(h, ID2SYM(rb_intern("message")),
+                     rb_utf8_str_new_cstr(e->message));
+        VALUE span = rb_ary_new_capa(2);
+        rb_ary_push(span, SIZET2NUM(e->start_offset));
+        rb_ary_push(span, SIZET2NUM(e->end_offset));
+        rb_hash_aset(h, ID2SYM(rb_intern("span")), span);
+        rb_ary_push(out, h);
+    }
+    teptris_diagnostics_free(d);
+    (void)st;
+    return out;
+}
+
 static VALUE ext_version(VALUE self) {
     return rb_str_new_cstr(teptris_version_string());
 }
@@ -1411,6 +1514,8 @@ void TEPTRIS_INIT_SYMBOL(void) {
     /* opaque handle: no Ruby-side allocation (silences the
      * allocator-undefine warning on reload) */
     rb_undef_alloc_func(cDoc);
+    rb_define_method(cDoc, "sourcemap", doc_sourcemap, 0);
+    rb_define_method(cDoc, "span", doc_span, 1);
     rb_define_module_function(m, "load", ext_load, -1);
     rb_define_module_function(m, "load_doc", ext_load_doc, -1);
     rb_define_module_function(m, "dump_doc", ext_dump_doc, 1);
@@ -1445,6 +1550,7 @@ void TEPTRIS_INIT_SYMBOL(void) {
     rb_define_module_function(m, "dump_json_natural", ext_dump_json_natural,
                               1);
     rb_define_module_function(m, "engine_version", ext_version, 0);
+    rb_define_module_function(m, "diagnostics", ext_diagnostics, 1);
     rb_define_module_function(m, "edit", ext_edit, 3);
     rb_define_module_function(m, "plan_build", ext_plan_build, 2);
     rb_define_module_function(m, "plan_emit", ext_plan_emit, 2);
@@ -1453,6 +1559,7 @@ void TEPTRIS_INIT_SYMBOL(void) {
     VALUE t = rb_const_get(rb_cObject, rb_intern("Teptris"));
     eError = rb_const_get(t, rb_intern("Error"));
     eParseError = rb_const_get(t, rb_intern("ParseError"));
+    cSpan = rb_const_get(t, rb_intern("Span"));
     rb_funcall(rb_mKernel, rb_intern("require"), 1, rb_str_new_cstr("date"));
     cDate = rb_const_get(rb_cObject, rb_intern("Date"));
     gregorian_start = rb_const_get(cDate, rb_intern("GREGORIAN"));
