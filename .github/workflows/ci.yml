@@ -48,6 +48,18 @@ jobs:
           ruby-version: ${{ matrix.ruby-version }}
           bundler-cache: true
 
+      # The family co-load pin (spec/native_co_load_spec.rb, issue #233)
+      # needs the SIBLING gems installed outside the bundle: Bundler hides
+      # every non-Gemfile gem from Gem::Specification, so the spec's
+      # bundler-free subprocess reads Gem.path. Best-effort — a cell where
+      # no prebuilt sibling exists skips the spec instead of failing.
+      - name: Install the sibling tris gems (the co-load pin)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          gem install yeptris --no-document || true
+          gem install leptris --no-document || true
+
       - name: Compile (two-stage PGO) + specs
         shell: bash
         # Windows takes the plain build — the Rakefile owns that rule
@@ -164,10 +176,10 @@ jobs:
   # since RubyInstaller-4.1.0-1; mswin users get the source gem). This
   # leg keeps the MSVC build path honest: the engine + extension
   # compile under the mswin 4.1 runtime and the per-minor bundle
-  # (Init_native_4_1) loads. The full suite on mswin is blocked on the
-  # runtime dependency's own Windows source build (yeptris ships no
-  # mswin gem) — the leg stays at compile + native load until that
-  # lands.
+  # (Init_teptris_native_4_1 — gem-namespaced, issue #233) loads. The
+  # full suite on mswin is blocked on the runtime dependency's own
+  # Windows source build (yeptris ships no mswin gem) — the leg stays at
+  # compile + native load until that lands.
   mswin-4-1:
     name: windows-latest ruby mswin-4.1
     runs-on: windows-latest
@@ -187,7 +199,7 @@ jobs:
         shell: bash
         # the ext Init reads Teptris::Error/ParseError (teptris/error
         # loads before the bundle; no runtime dependency needed)
-        run: ruby -Ilib -rteptris/error -e 'require "teptris/native_4_1"; puts "mswin 4.1 native OK"'
+        run: ruby -Ilib -rteptris/error -e 'require "teptris/teptris_native_4_1"; puts "mswin 4.1 native OK"'
 
   # Windows Ruby 3.0 (x64-mingw32, the pre-ucrt msvcrt era): the last
   # RubyInstaller line without a ucrt build. Exploratory cell — wires

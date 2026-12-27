@@ -82,8 +82,16 @@ static, self-contained)
 
 A native extension binds the Ruby minor that built it, so the fat
 gems ship one extension per minor, flat as
-`lib/teptris/native_<major>_<minor>`, and the loader picks yours.
-The Windows ucrt gems carry 4.1 since RubyInstaller-4.1.0 (2026-12-26;
+`lib/teptris/teptris_native_<major>_<minor>`, and the loader picks
+yours. The file name carries the gem's own name because MRI derives
+the extension's `Init_` symbol from that basename and opens every
+extension `RTLD_GLOBAL`: the family's three gems all shipping an
+un-prefixed `native_<major>_<minor>` exported ONE symbol name between
+them, and on glibc the first-loaded gem's init answered for every
+later gem — the later require returned true while defining nothing,
+so the native face never appeared and no `LoadError` was raised
+(issue #233). The Windows ucrt gems carry 4.1 since
+RubyInstaller-4.1.0 (2026-12-26;
 teptris 0.3.39.6) — Ruby's mswin MSVC build is a different ABI and
 resolves to the source gem (a CI leg keeps that compile path honest).
 On a minor a platform gem does not carry, the LoadError names the

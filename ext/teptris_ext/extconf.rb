@@ -50,16 +50,24 @@ if archive_mode
   $LDFLAGS << " #{archive}"
 end
 # the native-layer contract (issue #197): one DOT-FREE bundle name
-# per ruby minor - native_<major>_<minor> - with MRI deriving the
-# Init symbol from the basename; the C source gets the symbol via
+# per ruby minor, GEM-NAMESPACED (issue #233) -
+# teptris_native_<major>_<minor> - with MRI deriving the Init symbol
+# from the basename. The gem prefix is load-bearing: MRI dlopens every
+# extension RTLD_GLOBAL and calls the Init symbol it derives from the
+# file name, so leptris, yeptris and this gem all shipping
+# "native_<major>_<minor>" exported ONE symbol name between them. On
+# glibc the first-loaded gem's init answers for every later gem's
+# require - which returns true while defining nothing, so the later
+# gem's native module never appears and its face dies on first use
+# with no LoadError and no warning. The C source gets the symbol via
 # -D (the compiled name must match the file per minor)
 # the ext-only train loop builds every minor under ONE running
 # ruby - the bundle NAME comes from the loop's target (env), the
 # default is the running ruby itself
 bundle = ENV["TEPTRIS_BUNDLE_MINOR"] ||
          "#{RbConfig::CONFIG["MAJOR"]}_#{RbConfig::CONFIG["MINOR"]}"
-$defs << "-DTEPTRIS_INIT_SYMBOL=Init_native_#{bundle}"
-create_makefile "teptris/native_#{bundle}"
+$defs << "-DTEPTRIS_INIT_SYMBOL=Init_teptris_native_#{bundle}"
+create_makefile "teptris/teptris_native_#{bundle}"
 
 # mkmf buries the absolute builder libruby path in librubyarg_shared;
 # blank the variable DEFINITIONS in the generated Makefile so any

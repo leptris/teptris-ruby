@@ -12,6 +12,30 @@ rescue LoadError
 end
 require "teptris"
 
+# The native face must have ACTIVATED, not merely shipped (issue #233).
+# This lane is the family co-load order — yeptris (the runtime
+# dependency) loads first — and MRI dlopens every extension RTLD_GLOBAL
+# before calling the Init symbol it derives from the file basename. With
+# the pre-rename "native_<major>_<minor>" name, a sibling gem's init
+# could answer for this gem's require, which returns true while defining
+# nothing: the bundle file is present, the require succeeds, and the
+# first load dies on a missing constant. Assert the module, and assert
+# the feature that supplied it is the gem-namespaced one.
+raise "native face INACTIVE: TeptrisExt is not defined after require \"teptris\" " \
+      "(the bundle shipped but its Init symbol did not run — issue #233)" unless defined?(::TeptrisExt)
+
+maj = RbConfig::CONFIG["MAJOR"]
+min = RbConfig::CONFIG["MINOR"]
+bundle = "teptris/teptris_native_#{maj}_#{min}"
+raise "native face loaded from the wrong feature: no #{bundle} in " \
+      "$LOADED_FEATURES" unless $LOADED_FEATURES.any? { |f| f.include?("/#{bundle}") }
+# scoped to THIS gem's path: a sibling gem may still ship its own
+# un-namespaced bundle (yeptris/leptris rename on their own trains)
+legacy = $LOADED_FEATURES.grep(%r{/teptris/native_\d+_\d+})
+raise "native face loaded a family-shared bundle name #{legacy.inspect} " \
+      "(the glibc RTLD_GLOBAL collision — issue #233)" unless legacy.empty?
+puts "native face: ACTIVE (#{bundle})"
+
 src = <<~TOML
   i = 1
   s = "x"
