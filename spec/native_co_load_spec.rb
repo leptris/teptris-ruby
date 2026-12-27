@@ -30,11 +30,11 @@ module NativeBundleContract
   MIN = RbConfig::CONFIG["MINOR"]
   DLEXT = RbConfig::CONFIG["DLEXT"]
   # DOT-FREE on purpose: MRI cuts the Init name at the first dot.
-  NAME = "teptris_native_#{MAJ}_#{MIN}"
-  FEATURE = "teptris/#{NAME}"
-  INIT = "Init_#{NAME}"
-  LEGACY_NAME = "native_#{MAJ}_#{MIN}"
-  LEGACY_FEATURE = "teptris/#{LEGACY_NAME}"
+  NAME = "teptris_native_#{MAJ}_#{MIN}".freeze
+  FEATURE = "teptris/#{NAME}".freeze
+  INIT = "Init_#{NAME}".freeze
+  LEGACY_NAME = "native_#{MAJ}_#{MIN}".freeze
+  LEGACY_FEATURE = "teptris/#{LEGACY_NAME}".freeze
 
   # The sibling gems whose un-namespaced bundles used to answer for this
   # gem's require, mapped to the native module each one defines. A
@@ -81,8 +81,7 @@ module NativeBundleContract
   # bundled spec find_by_name first, then a Gem.path directory walk
   # (directory names carry a platform suffix: leptris-1.10.18.0-arm64-darwin).
   def sibling_gem(name)
-    spec = Gem::Specification.find_by_name(name)
-    return spec.full_gem_path if spec
+    Gem::Specification.find_by_name(name)&.full_gem_path
   rescue Gem::MissingSpecError
     dirs = Gem.path.flat_map { |dir| Dir[File.join(dir, "gems", "#{name}-*")] }
     dirs.max_by do |dir|
@@ -99,6 +98,29 @@ module NativeBundleContract
     return nil unless dir
 
     Dir[File.join(dir, "**", "*native_#{MAJ}_#{MIN}.#{DLEXT}")].first
+  end
+
+  # The sibling's own native face in THIS environment, with teptris
+  # nowhere in the process — the baseline the co-load examples compare
+  # against. A sibling with no bundle for this ruby, or whose bundle
+  # does not load here on its own (a platform its gem does not cover,
+  # or a bundler-free child it cannot initialise in), is not a co-load
+  # partner: assuming "sibling gem installed => sibling native face
+  # works" would blame THIS gem for the sibling's own state.
+  # Returns { active:, err: }.
+  def sibling_baseline(sibling)
+    return { active: false, err: "no native bundle for this ruby" } unless sibling_bundle(sibling)
+
+    script = <<~'RUBY'.gsub("SIBLING_GEM", sibling).gsub("SIBLING_CONST", SIBLINGS.fetch(sibling))
+      begin
+        require "SIBLING_GEM"
+      rescue LoadError => e
+        warn "SIBLING_LOAD_ERROR: #{e.message}"
+      end
+      puts "SIBLING=#{defined?(SIBLING_CONST) ? 1 : 0}"
+    RUBY
+    out, err, = Open3.capture3(clean_env, RbConfig.ruby, "-e", script)
+    { active: out.include?("SIBLING=1"), err: err }
   end
 
   # A fresh, bundler-free process that loads this gem and one sibling in
@@ -127,20 +149,22 @@ end
 
 RSpec.describe "the per-minor bundle's gem-namespaced name (issue #233)" do
   it "derives a DOT-FREE, gem-prefixed feature and Init symbol" do
+    maj = RbConfig::CONFIG["MAJOR"]
+    min = RbConfig::CONFIG["MINOR"]
     expect(NativeBundleContract::NAME).to start_with("teptris_native_")
     expect(NativeBundleContract::NAME).not_to include(".")
-    expect(NativeBundleContract::INIT).to eq("Init_teptris_native_#{RbConfig::CONFIG['MAJOR']}_#{RbConfig::CONFIG['MINOR']}")
+    expect(NativeBundleContract::INIT).to eq("Init_teptris_native_#{maj}_#{min}")
     expect(NativeBundleContract::INIT).to match(/\AInit_[a-z0-9_]+\z/)
   end
 
   it "builds the bundle and the Init symbol from one name in extconf" do
     extconf = NativeBundleContract.read("ext/teptris_ext/extconf.rb")
-    expect(extconf).to include('-DTEPTRIS_INIT_SYMBOL=Init_teptris_native_#{bundle}')
-    expect(extconf).to include('create_makefile "teptris/teptris_native_#{bundle}"')
+    expect(extconf).to include("-DTEPTRIS_INIT_SYMBOL=Init_teptris_native_\#{bundle}")
+    expect(extconf).to include("create_makefile \"teptris/teptris_native_\#{bundle}\"")
     # the collision this rename removed must not come back by a second
     # spelling in the same file
     expect(extconf).not_to match(/Init_native_/)
-    expect(extconf).not_to include('create_makefile "teptris/native_')
+    expect(extconf).not_to include("create_makefile \"teptris/native_")
   end
 
   it "takes the Init symbol from the -D and nowhere else" do
@@ -151,17 +175,18 @@ RSpec.describe "the per-minor bundle's gem-namespaced name (issue #233)" do
 
   it "requires the gem-namespaced feature from the loader" do
     loader = NativeBundleContract.read("lib/teptris.rb")
-    expect(loader).to include('require "teptris/teptris_native_#{maj}_#{min}"')
-    expect(loader).not_to include('require "teptris/native_')
+    expect(loader).to include("require \"teptris/teptris_native_\#{maj}_\#{min}\"")
+    expect(loader).not_to include("require \"teptris/native_")
   end
 
   it "keeps the build, pack and smoke gates on the namespaced spelling" do
     rakefile = NativeBundleContract.read("Rakefile")
-    expect(rakefile).to include('sym = "Init_#{name}"')
-    expect(rakefile).to include('require_name = "teptris/#{name}"')
-    expect(rakefile).to include('Dir.glob("lib/teptris/teptris_native_*.{so,bundle,dll}")')
+    expect(rakefile).to include("sym = \"Init_\#{name}\"")
+    expect(rakefile).to include("require_name = \"teptris/\#{name}\"")
+    expect(rakefile).to include("Dir.glob(\"lib/teptris/teptris_native_*.{so,bundle,dll}\")")
     # the build gate refuses a bundle that still exports the shared symbol
-    expect(rakefile).to include('File.binread(ext).include?("Init_native_#{maj}_#{min}")')
+    expect(rakefile).to include("shared = \"Init_native_\#{maj}_\#{min}\"")
+    expect(rakefile).to include("still exports the family-shared")
 
     verify = NativeBundleContract.read("scripts/gem_verify.rb")
     expect(verify).to include("teptris_native_*.{so,bundle,dll}")
@@ -169,13 +194,13 @@ RSpec.describe "the per-minor bundle's gem-namespaced name (issue #233)" do
 
     assertions = NativeBundleContract.read("scripts/roundtrip_assertions.rb")
     expect(assertions).to include("defined?(::TeptrisExt)")
-    expect(assertions).to include('teptris/teptris_native_#{maj}_#{min}')
+    expect(assertions).to include("teptris/teptris_native_\#{maj}_\#{min}")
   end
 
   it "leaves no un-namespaced require or symbol in the workflows" do
     Dir[File.join(NativeBundleContract.root, ".github/workflows/*.yml")].each do |path|
-      expect(File.read(path)).not_to include("teptris/native_"),
-                                       "#{File.basename(path)} still names the colliding bundle"
+      collides = File.read(path).include?("teptris/native_")
+      expect(collides).to be(false), "#{File.basename(path)} still names the colliding bundle"
     end
   end
 end
@@ -186,7 +211,9 @@ RSpec.describe "loading this gem beside a sibling tris gem (issue #233)" do
   end
 
   it "ships the dev-built bundle under the namespaced name" do
-    skip "no dev-built bundle under lib/ (run `rake compile`) — the co-load pins below skip too" unless NativeBundleContract.bundle
+    unless NativeBundleContract.bundle
+      skip "no dev-built bundle under lib/ (run `rake compile`) — the co-load pins below skip too"
+    end
     expect(File.basename(NativeBundleContract.bundle))
       .to eq("#{NativeBundleContract::NAME}.#{NativeBundleContract::DLEXT}")
     # a stale un-namespaced artifact beside the new one would load first
@@ -199,10 +226,10 @@ RSpec.describe "loading this gem beside a sibling tris gem (issue #233)" do
     context "with #{sibling} installed" do
       it "keeps this gem's native face when #{sibling} loads FIRST" do
         skip "no dev-built bundle under lib/ (run `rake compile`)" unless NativeBundleContract.bundle
-        sibling_bundle = NativeBundleContract.sibling_bundle(sibling)
-        unless sibling_bundle
-          skip "#{sibling} carries no native_#{NativeBundleContract::MAJ}_#{NativeBundleContract::MIN} " \
-               "bundle for this ruby — the co-load order cannot collide here"
+        baseline = NativeBundleContract.sibling_baseline(sibling)
+        unless baseline[:active]
+          skip "#{sibling}'s own native face does not activate here " \
+               "(#{baseline[:err].strip}) — the co-load order cannot collide here"
         end
 
         report = NativeBundleContract.co_load(sibling, sibling_first: true)
@@ -214,10 +241,10 @@ RSpec.describe "loading this gem beside a sibling tris gem (issue #233)" do
 
       it "keeps BOTH native faces when this gem loads FIRST" do
         skip "no dev-built bundle under lib/ (run `rake compile`)" unless NativeBundleContract.bundle
-        sibling_bundle = NativeBundleContract.sibling_bundle(sibling)
-        unless sibling_bundle
-          skip "#{sibling} carries no native_#{NativeBundleContract::MAJ}_#{NativeBundleContract::MIN} " \
-               "bundle for this ruby — the co-load order cannot collide here"
+        baseline = NativeBundleContract.sibling_baseline(sibling)
+        unless baseline[:active]
+          skip "#{sibling}'s own native face does not activate here " \
+               "(#{baseline[:err].strip}) — there is no face to keep"
         end
 
         report = NativeBundleContract.co_load(sibling, sibling_first: false)
@@ -225,12 +252,13 @@ RSpec.describe "loading this gem beside a sibling tris gem (issue #233)" do
         expect(report[:teptris]).to be(true), report_message(report)
         # the other direction of the same collision: a shared symbol lets
         # OUR init answer for THEIR require, silently killing their face
-        expect(report[:sibling]).to be(true), "#{sibling}'s native face died with teptris loaded first:\n#{report[:out]}"
+        died = "#{sibling}'s native face died with teptris loaded first:\n#{report[:out]}"
+        expect(report[:sibling]).to be(true), died
       end
     end
   end
 
-  it "still activates when no sibling gem is installed at all" do
+  it "activates with teptris as the only entry point" do
     skip "no dev-built bundle under lib/ (run `rake compile`)" unless NativeBundleContract.bundle
     script = 'require "teptris"; print(defined?(::TeptrisExt) ? 1 : 0)'
     out, err, status = Open3.capture3(

@@ -21,19 +21,26 @@ require "teptris"
 # nothing: the bundle file is present, the require succeeds, and the
 # first load dies on a missing constant. Assert the module, and assert
 # the feature that supplied it is the gem-namespaced one.
-raise "native face INACTIVE: TeptrisExt is not defined after require \"teptris\" " \
-      "(the bundle shipped but its Init symbol did not run — issue #233)" unless defined?(::TeptrisExt)
+unless defined?(::TeptrisExt)
+  raise "native face INACTIVE: TeptrisExt is not defined after require " \
+        "\"teptris\" (the bundle shipped but its Init symbol did not " \
+        "run — issue #233)"
+end
 
 maj = RbConfig::CONFIG["MAJOR"]
 min = RbConfig::CONFIG["MINOR"]
 bundle = "teptris/teptris_native_#{maj}_#{min}"
-raise "native face loaded from the wrong feature: no #{bundle} in " \
-      "$LOADED_FEATURES" unless $LOADED_FEATURES.any? { |f| f.include?("/#{bundle}") }
+unless $LOADED_FEATURES.any? { |f| f.include?("/#{bundle}") }
+  raise "native face loaded from the wrong feature: no #{bundle} in " \
+        "$LOADED_FEATURES"
+end
 # scoped to THIS gem's path: a sibling gem may still ship its own
 # un-namespaced bundle (yeptris/leptris rename on their own trains)
 legacy = $LOADED_FEATURES.grep(%r{/teptris/native_\d+_\d+})
-raise "native face loaded a family-shared bundle name #{legacy.inspect} " \
-      "(the glibc RTLD_GLOBAL collision — issue #233)" unless legacy.empty?
+unless legacy.empty?
+  raise "native face loaded a family-shared bundle name #{legacy.inspect} " \
+        "(the glibc RTLD_GLOBAL collision — issue #233)"
+end
 puts "native face: ACTIVE (#{bundle})"
 
 src = <<~TOML

@@ -139,10 +139,14 @@ def build_native_ext(archive:, inc:, extdir:)
 
     sym = "Init_#{name}"
     raise "#{ext} does not export #{sym} (the per-minor Init symbol)" unless File.binread(ext).include?(sym)
+
     # the collision this rename removed (issue #233): a gem-namespaced
     # bundle must never carry the family-shared symbol again
-    raise "#{ext} still exports the family-shared Init_native_#{maj}_#{min} " \
-          "(the glibc RTLD_GLOBAL collision — issue #233)" if File.binread(ext).include?("Init_native_#{maj}_#{min}")
+    shared = "Init_native_#{maj}_#{min}"
+    if File.binread(ext).include?(shared)
+      raise "#{ext} still exports the family-shared #{shared} " \
+            "(the glibc RTLD_GLOBAL collision — issue #233)"
+    end
 
     dest = File.expand_path("lib/teptris", __dir__)
     mkdir_p(dest)
