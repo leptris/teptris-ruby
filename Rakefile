@@ -117,28 +117,38 @@ end
 # already-built engine archive, stage it flat under lib/teptris/ and
 # verify the artifact: the per-minor Init symbol must be in the binary
 # (the Windows DLL export gate) and the bundle must load (dlopen).
+# The bundle name is gem-namespaced (issue #233): MRI derives the Init
+# symbol from the file basename, so a shared "native_<major>_<minor>"
+# made this gem's bundle answerable by leptris's or yeptris's.
 def build_native_ext(archive:, inc:, extdir:)
   maj = RbConfig::CONFIG["MAJOR"]
   min = RbConfig::CONFIG["MINOR"]
+  name = "teptris_native_#{maj}_#{min}"
   Dir.chdir(extdir) do
     stale = ["Makefile"] + Dir["native_*.{so,bundle,dll,dll.a,a,o,obj}"] +
-            Dir["*.{o,obj}"] + Dir["native_*.dSYM"]
+            Dir["teptris_native_*.{so,bundle,dll,dll.a,a,o,obj}"] +
+            Dir["*.{o,obj}"] + Dir["native_*.dSYM"] +
+            Dir["teptris_native_*.dSYM"]
     rm_rf(stale)
     rm_rf("teptris")
     sh "ruby extconf.rb --with-teptris-libdir=#{File.dirname(archive)} " \
        "--with-teptris-include=#{inc}"
     sh make_command
-    ext = Dir["native_#{maj}_#{min}.{so,bundle,dll}"].first
-    raise "extension build produced no native_#{maj}_#{min} bundle in #{extdir}" unless ext
+    ext = Dir["#{name}.{so,bundle,dll}"].first
+    raise "extension build produced no #{name} bundle in #{extdir}" unless ext
 
-    sym = "Init_native_#{maj}_#{min}"
+    sym = "Init_#{name}"
     raise "#{ext} does not export #{sym} (the per-minor Init symbol)" unless File.binread(ext).include?(sym)
+    # the collision this rename removed (issue #233): a gem-namespaced
+    # bundle must never carry the family-shared symbol again
+    raise "#{ext} still exports the family-shared Init_native_#{maj}_#{min} " \
+          "(the glibc RTLD_GLOBAL collision — issue #233)" if File.binread(ext).include?("Init_native_#{maj}_#{min}")
 
     dest = File.expand_path("lib/teptris", __dir__)
     mkdir_p(dest)
     cp(ext, dest)
     lib = File.expand_path("lib", __dir__)
-    require_name = "teptris/native_#{maj}_#{min}"
+    require_name = "teptris/#{name}"
     # the ext Init reads Teptris::Error/ParseError (teptris/error
     # loads before the bundle, no runtime dependency needed)
     script = "require 'teptris/error'; require #{require_name.inspect}"
@@ -309,7 +319,7 @@ Teptris::Supported.platforms.each do |platform|
   # compiles. Every platform gem also carries the engine SOURCE
   # (recompile path: untar, cd ext/teptris_ext, ruby extconf.rb && make).
   pack = task "gem:pack:#{platform}" do
-    natives = Dir.glob("lib/teptris/native_*.{so,bundle,dll}")
+    natives = Dir.glob("lib/teptris/teptris_native_*.{so,bundle,dll}")
     abort "no native extension under lib/ for #{platform} — run rake compile first" if natives.empty?
     vendor_engine
     # doctrine gate: a platform gem carries the binary AND the source

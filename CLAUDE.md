@@ -22,9 +22,20 @@ ledger/plan, live in the engine's
 - A new Ruby minor's ext is compiled by ITS OWN interpreter in the
   `build` job, never by renaming a first-minor build
   (`TEPTRIS_BUNDLE_MINOR`): `rb_data_type_t` changed layout in 4.1 and
-  a 3.3-compiled `native_4_1` raised "Embeddable TypedData must be
-  freed immediately" / segfaulted at exit while `TOML.load` looked
+  a 3.3-compiled `teptris_native_4_1` raised "Embeddable TypedData must
+  be freed immediately" / segfaulted at exit while `TOML.load` looked
   healthy.
+- The per-minor bundle is GEM-NAMESPACED — `lib/teptris/
+  teptris_native_<major>_<minor>.<dlext>`, `Init_teptris_native_<major>
+  _<minor>` (issue #233). MRI derives the Init symbol from the file
+  basename and dlopens every extension `RTLD_GLOBAL`, so an
+  un-prefixed `native_<minor>` is answerable by a sibling gem's init on
+  glibc: the require returns true while defining nothing and the native
+  face dies on first use, silently. Never ship a bundle whose basename
+  another gem could own; the name SSOT is `ext/teptris_ext/extconf.rb`
+  (`create_makefile` + `TEPTRIS_INIT_SYMBOL`), and
+  `spec/native_co_load_spec.rb` pins both the spelling and the family
+  co-load order.
 - Verify every 4.1 ext on the runtime kind that compiled it.
   `ruby/setup-ruby` `4.1` is 4.1.0 final (host builds since v1.350.0;
   the Windows ucrt RubyInstaller 4.1.0 since v1.352.0 — RubyInstaller-
@@ -66,7 +77,7 @@ ledger/plan, live in the engine's
   native:ext`, `rake gem:pack:<platform>`, `rake gem:source` and
   `scripts/gem_smoke.rb`/`gem_verify.rb` (the contract in
   `leptris/.github/docs/ruby-native-release.md`).
-- Windows Ruby 4.1: the ucrt gems carry `native_4_1` (x64-mingw-ucrt
+- Windows Ruby 4.1: the ucrt gems carry `teptris_native_4_1` (x64-mingw-ucrt
   3.1–4.1, aarch64-mingw-ucrt 3.4–4.1) built with the RubyInstaller
   4.1.0 ucrt toolchain; CI runs windows-latest and windows-11-arm
   ruby 4.1 legs plus a `mswin-4-1` leg (the MSVC build is a different
