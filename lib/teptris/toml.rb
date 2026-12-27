@@ -12,10 +12,13 @@ require_relative "version"
 # local times).
 module Teptris::TOML
   class << self
-    def load(toml)
+    def load(toml, strict: nil)
       raise ArgumentError, "input must be a String" unless toml.is_a?(String)
 
-      TeptrisExt.load(toml)
+      _validate_strict!(strict)
+      return TeptrisExt.load(toml) if strict.nil?
+
+      TeptrisExt.load(toml, { strict_toml_1_0: true })
     end
 
     # Parse into a RETAINED engine document (an opaque TeptrisExt::Doc
@@ -25,10 +28,13 @@ module Teptris::TOML
     # a private copy of the input: its values are views into it, so
     # mutating the source string afterwards is invisible (and the doc
     # keeps the copy alive).
-    def load_doc(toml)
+    def load_doc(toml, strict: nil)
       raise ArgumentError, "input must be a String" unless toml.is_a?(String)
 
-      TeptrisExt.load_doc(toml)
+      _validate_strict!(strict)
+      return TeptrisExt.load_doc(toml) if strict.nil?
+
+      TeptrisExt.load_doc(toml, { strict_toml_1_0: true })
     end
 
     # Emit a load_doc() document at C speed (canonical TOML).
@@ -40,14 +46,17 @@ module Teptris::TOML
     # restricts datetime materialization (raise when a value would
     # materialize an unpermitted class); datetime_policy :string keeps
     # every datetime kind as its canonical ISO string instead.
-    def safe_load(toml, permitted_classes: nil, datetime_policy: :native)
+    def safe_load(toml, permitted_classes: nil, datetime_policy: :native,
+                  strict: nil)
       unless %i[native string].include?(datetime_policy)
         raise ArgumentError, "datetime_policy must be :native or :string"
       end
+      _validate_strict!(strict)
 
       # @type var opts: Hash[Symbol, untyped]
       opts = {}
       opts[:string_datetimes] = true if datetime_policy == :string
+      opts[:strict_toml_1_0] = true if strict == :toml_1_0
       if permitted_classes && datetime_policy == :native
         permitted = permitted_classes + [:__scalar]
         opts[:forbid_time] = true unless permitted.include?(Time)
@@ -184,8 +193,8 @@ module Teptris::TOML
       TeptrisExt.edit(source, key_path, replacement)
     end
 
-    def load_file(path)
-      load(File.read(path))
+    def load_file(path, strict: nil)
+      load(File.read(path), strict: strict)
     end
 
     def dump(obj)
@@ -200,6 +209,18 @@ module Teptris::TOML
     end
 
     private
+
+    # strict: :toml_1_0 takes the engine's strict TOML 1.0 grammar
+    # mode: the constructs TOML 1.1 legalized (\e and \xNN escapes,
+    # optional seconds in times, inline-table newlines/comments/trailing
+    # commas) are rejected with Teptris::ParseError, so an accepted
+    # document is portable to a TOML 1.0-only parser. nil = the default
+    # permissive TOML 1.1 superset.
+    def _validate_strict!(strict)
+      return if strict.nil? || strict == :toml_1_0
+
+      raise ArgumentError, "strict must be :toml_1_0 or nil"
+    end
 
     def _validate_batch!(input, safe_load, datetime_policy, kind: :strings)
       raise ArgumentError, "expected Array of #{kind}, got #{input.class}" unless input.is_a?(Array)

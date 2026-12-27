@@ -71,14 +71,15 @@ module Teptris
     # (the tomlib shape): Time with zone for offset datetimes, local
     # Time for local datetimes, Date for dates, "HH:MM:SS" String for
     # local times.
-    def self.load: (String toml) -> Hash[String, untyped]
-    def self.load_doc: (String toml) -> untyped
+    def self.load: (String toml, ?strict: Symbol?) -> Hash[String, untyped]
+    def self.load_doc: (String toml, ?strict: Symbol?) -> untyped
     def self.dump_doc: (untyped doc) -> String
 
-    def self.load_file: (String path) -> Hash[String, untyped]
+    def self.load_file: (String path, ?strict: Symbol?) -> Hash[String, untyped]
 
     def self.safe_load: (String toml, ?permitted_classes: Array[Class]?,
-                         ?datetime_policy: :native | :string)
+                         ?datetime_policy: :native | :string,
+                         ?strict: Symbol?)
                        -> Hash[String, untyped]
 
     # One parse; host objects materialize only along accessed paths.
