@@ -65,25 +65,35 @@ module NativeBundleContract
 
   # Bundler hides every non-Gemfile gem from Gem::Specification, and the
   # sibling gems are not in this Gemfile: the subprocess runs
-  # bundler-free and the sibling lookup walks Gem.path directly. A nil
-  # value UNSETS a variable — a key that is merely absent from the hash
-  # inherits the parent's value, which is how RUBYOPT's -rbundler/setup
-  # otherwise rides into the child and reinstates the bundle there.
+  # bundler-free. A nil value UNSETS a variable — a key that is merely
+  # absent from the hash inherits the parent's value, which is how
+  # RUBYOPT's -rbundler/setup otherwise rides into the child and
+  # reinstates the bundle there. GEM_PATH carries the bundle's dirs AND
+  # the ruby's default gem home: on CI bundler-cache puts the bundle in
+  # vendor/bundle while `gem install yeptris`/`leptris` lands in the
+  # default home, and only the union sees both.
   def clean_env
     env = ENV.keys.grep(/\A(?:BUNDLE_|BUNDLER)/).to_h { |key| [key, nil] }
     env["RUBYOPT"] = nil
     env["RUBYLIB"] = nil
-    env["GEM_PATH"] = Gem.path.join(File::PATH_SEPARATOR)
+    env["GEM_HOME"] = nil
+    env["GEM_PATH"] = gem_dirs.join(File::PATH_SEPARATOR)
     env
   end
 
+  # Every gem directory that can carry a sibling: the running gem paths
+  # (the bundle's, under Bundler) plus the ruby's defaults.
+  def gem_dirs
+    (Gem.path + Gem.default_path).uniq
+  end
+
   # The installed sibling gem's home, or nil when it is absent: the
-  # bundled spec find_by_name first, then a Gem.path directory walk
+  # bundled spec find_by_name first, then a gem-directory walk
   # (directory names carry a platform suffix: leptris-1.10.18.0-arm64-darwin).
   def sibling_gem(name)
     Gem::Specification.find_by_name(name)&.full_gem_path
   rescue Gem::MissingSpecError
-    dirs = Gem.path.flat_map { |dir| Dir[File.join(dir, "gems", "#{name}-*")] }
+    dirs = gem_dirs.flat_map { |dir| Dir[File.join(dir, "gems", "#{name}-*")] }
     dirs.max_by do |dir|
       Gem::Version.new(File.basename(dir).delete_prefix("#{name}-")[/\A\d+(\.\d+)*/])
     end
@@ -250,8 +260,22 @@ RSpec.describe "loading this gem beside a sibling tris gem (issue #233)" do
         report = NativeBundleContract.co_load(sibling, sibling_first: false)
         expect(report[:status]).to be_success, report_message(report)
         expect(report[:teptris]).to be(true), report_message(report)
+
         # the other direction of the same collision: a shared symbol lets
-        # OUR init answer for THEIR require, silently killing their face
+        # OUR init answer for THEIR require, silently killing their face.
+        # teptris pulls yeptris in through teptris/schema, so a sibling
+        # that is not yeptris can share this process with a THIRD gem
+        # whose bundle still carries the family-shared native_<minor>
+        # name (that gem's own rename rides yeptris-ruby#529 /
+        # leptris-ruby#793). A death with another shared name loaded is
+        # not this gem's symbol.
+        shared = %r{/native_\d+_\d+\.(?:so|bundle|dll)\z}
+        others = report[:loaded].grep(shared).reject { |feature| feature.include?(sibling) }
+        if !report[:sibling] && others.any?
+          skip "#{sibling}'s face did not survive, but another un-namespaced sibling " \
+               "bundle is in the process (#{others.join(", ")}) — its Init symbol can " \
+               "answer for #{sibling}'s require on glibc, independent of teptris"
+        end
         died = "#{sibling}'s native face died with teptris loaded first:\n#{report[:out]}"
         expect(report[:sibling]).to be(true), died
       end
