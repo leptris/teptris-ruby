@@ -41,6 +41,40 @@ run): TOML.dump wins 9 of 9 shapes against Tomlib.dump at 6.5-14.8x;
 the native-doc roundtrip (load_doc/dump_doc, never leaving C) wins
 9 of 9 at 10.9-3,638x tomlib's dict roundtrip (best-of-5).
 
+Ruby 4.1.0 (GA 2026-12-25) is measured on the same lane — 2026-12-28
+CI run (ubuntu-26.04, engine v0.3.40, teptris 0.3.40.0, tomlib 0.7.3,
+tomlrb 3.0.0, best-of-12), with and without YJIT
+(`RUBY_YJIT_ENABLE=1`, issue #229):
+
+|===
+|Shape |teptris 4.1 |teptris 4.1 + YJIT |tomlib 0.7.3 |tomlrb 3.0.0
+
+|array_heavy |3.08 ms / 234.4 MB/s |3.27 ms / 220.4 MB/s |26.91 ms / 26.8 MB/s |35.94 ms / 20.1 MB/s
+|cargo_like |3.67 ms / 96.6 MB/s |4.06 ms / 87.2 MB/s |80.99 ms / 4.4 MB/s |23.69 ms / 15.0 MB/s
+|datetime_heavy |35.10 ms / 30.9 MB/s |35.30 ms / 30.7 MB/s |19844.38 ms / 0.1 MB/s |106.02 ms / 10.2 MB/s
+|deep_tables |2.13 ms / 114.1 MB/s |2.22 ms / 109.3 MB/s |7.84 ms / 31.0 MB/s |16.49 ms / 14.7 MB/s
+|mixed |4.52 ms / 96.4 MB/s |5.11 ms / 85.2 MB/s |19.66 ms / 22.2 MB/s |43.17 ms / 10.1 MB/s
+|scalar_float |14.38 ms / 102.0 MB/s |15.71 ms / 93.4 MB/s |28775.04 ms / 0.1 MB/s |97.36 ms / 15.1 MB/s
+|scalar_int |13.69 ms / 93.2 MB/s |14.40 ms / 88.6 MB/s |26329.50 ms / 0.1 MB/s |71.84 ms / 17.8 MB/s
+|scalar_string |8.31 ms / 156.1 MB/s |8.98 ms / 144.6 MB/s |4904.04 ms / 0.3 MB/s |31.44 ms / 41.3 MB/s
+|table_heavy |11.90 ms / 94.4 MB/s |13.01 ms / 86.4 MB/s |1220.92 ms / 0.9 MB/s |89.06 ms / 12.6 MB/s
+
+|===
+
+On Ruby 4.1.0 teptris is 3.7-2,001x tomlib and 3.0-11.7x tomlrb per
+shape end to end; with YJIT enabled on both sides 3.3-1,402x tomlib
+and 1.9-10.0x tomlrb. YJIT compiles only the Ruby-side
+materialization — the parse is native — and the 4.1 + YJIT cell reads
+0-13% slower than YJIT off (scalar_float 14.38 -> 15.71 ms) while
+tomlrb gains up to 37% (datetime_heavy 106 -> 67 ms), so the 4.1 tier
+is claimed on the YJIT-off cell and the YJIT-on cell is recorded
+beside it. On writes (best-of-40, Ruby 4.1.0): TOML.dump wins 9 of 9
+shapes against Tomlib.dump at 3.9-13.0x (YJIT on both sides
+2.2-7.4x); the native-doc roundtrip (load_doc/dump_doc, never leaving
+C) wins 9 of 9 at 10.6-4,822x tomlib's dict roundtrip (best-of-5).
+Per-shape tables for all three cells (parse, dumps, native roundtrip)
+are in the engine's `benchmarks/LEDGER.md`.
+
 == Install
 
 ....
