@@ -6,6 +6,7 @@ module Teptris
   # by the shared org release workflow's plan job
   module Supported
     DEFAULT_MINORS: Array[String]
+    UNIX_FAT_MINORS: Array[String]
     MINORS_BY_PLATFORM: Hash[String, Array[String]]
     GLIBC_FLOORS: Hash[String, Integer]
     def self.platforms: () -> Array[String]
