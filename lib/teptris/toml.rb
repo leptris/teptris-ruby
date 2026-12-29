@@ -28,6 +28,11 @@ module Teptris::TOML
     # a private copy of the input: its values are views into it, so
     # mutating the source string afterwards is invisible (and the doc
     # keeps the copy alive).
+    #
+    # The handle also carries the source map (Doc#sourcemap, Doc#span)
+    # and the CST mutation face (Doc#set_value, Doc#table_set,
+    # Doc#table_remove, Doc#array_append, Doc#emit_preserving) — the
+    # format-preserving edit path; pair with dump_preserving.
     def load_doc(toml, strict: nil)
       raise ArgumentError, "input must be a String" unless toml.is_a?(String)
 
@@ -40,6 +45,17 @@ module Teptris::TOML
     # Emit a load_doc() document at C speed (canonical TOML).
     def dump_doc(doc)
       TeptrisExt.dump_doc(doc)
+    end
+
+    # Format-preserving CST emit (engine 0.3.41+): the document's
+    # original source bytes with only the mutations applied through
+    # doc.set_value / doc.table_set / doc.table_remove /
+    # doc.array_append spliced in — comments, blank lines, indentation,
+    # spacing and CRLF endings survive on every untouched statement.
+    # Raises Teptris::Error when the document has no source or an
+    # inserted key has no statement to anchor to.
+    def dump_preserving(doc)
+      TeptrisExt.dump_preserving(doc)
     end
 
     # Safe-load shaped entry point for frameworks: permitted_classes

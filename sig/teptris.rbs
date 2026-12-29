@@ -103,6 +103,8 @@ module Teptris
     def self.load: (String toml, ?strict: Symbol?) -> Hash[String, untyped]
     def self.load_doc: (String toml, ?strict: Symbol?) -> untyped
     def self.dump_doc: (untyped doc) -> String
+    # Format-preserving CST emit over a load_doc document (issue #241)
+    def self.dump_preserving: (untyped doc) -> String
     def self.validate: (String toml) -> Array[Diagnostic]
 
     def self.load_file: (String path, ?strict: Symbol?) -> Hash[String, untyped]
@@ -221,6 +223,8 @@ module TeptrisExt
 
   def self.dump_doc: (untyped doc) -> String
 
+  def self.dump_preserving: (untyped doc) -> String
+
   # the recovery pass's diagnostics as Symbol-keyed Hashes (status,
   # line, column, message, span) - Teptris::TOML.validate wraps them
   def self.diagnostics: (String toml) -> Array[Hash[Symbol, untyped]]
@@ -252,6 +256,30 @@ module TeptrisExt
 
   class Schema
     # opaque; owns the native handle
+  end
+
+  # The retained-document handle from load_doc: source-map spans (issue
+  # #250) and the format-preserving CST mutation face (issue #241).
+  class Doc
+    def sourcemap: () -> Array[Teptris::Span]
+    def span: (String path) -> Array[Integer]?
+
+    # replace the value a dotted key path names with TOML text
+    def set_value: (String path, String text) -> self
+
+    # replace an existing key or insert a new key/value statement in the
+    # table a path names (nil or "" = the document root)
+    def table_set: (String? path, String key, String text) -> self
+
+    # remove a key from the table a path names (nil or "" = root); the
+    # statement's whole line goes with it
+    def table_remove: (String? path, String key) -> self
+
+    # append one element to the array value a path names
+    def array_append: (String path, String text) -> self
+
+    # the original bytes with only the mutations spliced in
+    def emit_preserving: () -> String
   end
 end
 

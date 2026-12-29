@@ -228,6 +228,53 @@ Teptris::TOML.edit("# conf\n[serve]\nport = 8080  # keep\n",
 # => "# conf\n[serve]\nport = 9090  # keep\n"
 ----
 
+=== Format-preserving CST edits (engine 0.3.41+)
+
+`Teptris::TOML.load_doc` returns a retained engine document that can be
+mutated node by node and re-emitted over its own source bytes: every
+statement the edits did not touch is written back byte-for-byte —
+comments, blank lines, indentation, spacing around `=`, trailing
+comments and CRLF endings included. Value text is TOML text (`"42"`,
+`"'s'"`, `"{a = 1}"`, `"[1, 2]"`), validated by the engine; a rejected
+text leaves the document unchanged.
+
+[source,ruby]
+----
+doc = Teptris::TOML.load_doc("# conf\n[serve]\nport = 8080  # keep\n\n[log]\nlevel = 'info'\n")
+doc.set_value("serve.port", "9090")          # replace a value
+doc.table_set("log", "path", "'/var/log'")   # set or insert a key
+doc.table_remove("log", "level")             # remove a key (its line goes)
+doc.emit_preserving
+# => "# conf\n[serve]\nport = 9090  # keep\n\n[log]\npath = '/var/log'\n"
+
+Teptris::TOML.dump_preserving(doc)           # the same bytes
+----
+
+- `doc.set_value(path, text)` — replace the value a dotted path names
+  (the node's kind may change; a section is structure, not a value).
+- `doc.table_set(path, key, text)` — replace an existing key's value or
+  insert a new `key = value` statement in the table `path` names; an
+  inserted key lands after the owning table's last statement (a dotted
+  key repeats its prefix, a fresh line repeats the document's line
+  ending). `nil` or `""` addresses the root table.
+- `doc.table_remove(path, key)` — remove a key; the statement's whole
+  line (trailing comment included) goes with it.
+- `doc.array_append(path, text)` — append one element to the array
+  value `path` names (the array re-emits in canonical form, so comments
+  inside it do not survive).
+- `doc.emit_preserving` / `Teptris::TOML.dump_preserving(doc)` — the
+  original bytes with only the edits spliced in (idempotent).
+
+Paths are dotted key paths from the document root: bare components and
+quoted components (`"a.b".c` — a dot inside quotes does not split;
+basic-string escapes and `'literal'` components decode as in TOML).
+Array elements and array-of-tables elements are not path components.
+A malformed path, an absent key, a section target or an invalid value
+text raises `Teptris::Error`; a failed mutation leaves the document
+unchanged. `emit_preserving` raises `Teptris::Error` when an inserted
+key has no statement to anchor to (a table that owns neither a header
+nor a statement, e.g. the implicit parent of `[a.b]`).
+
 === Schema validation (engine 0.3.20+)
 
 Compile a JSON Schema once (the 2020-12 practical subset; the four

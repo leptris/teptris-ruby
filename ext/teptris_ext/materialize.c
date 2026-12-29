@@ -347,6 +347,7 @@ static void dump_check(teptris_status st);
 typedef struct {
     teptris_document *doc;
     char *buf;
+    int cst_ready; /* the CST is attached (a mutation primed it) */
 } doc_owner;
 
 static void doc_owner_free(void *p) {
@@ -384,6 +385,7 @@ static VALUE ext_load_doc(int argc, VALUE *argv, VALUE self) {
     doc_owner *o = ALLOC(doc_owner);
     o->doc = doc;
     o->buf = cbuf;
+    o->cst_ready = 0;
     return TypedData_Wrap_Struct(cDoc, &doc_owner_type, o);
 }
 
@@ -469,6 +471,386 @@ static VALUE doc_span(VALUE self, VALUE path) {
     rb_ary_push(range, SIZET2NUM(e.value_start));
     rb_ary_push(range, SIZET2NUM(e.value_end));
     return range;
+}
+
+/* ---------------- CST mutation: format-preserving edits (issue #241)
+ * The engine's CST path (teptris#252, engine 0.3.41+): Doc#set_value /
+ * table_set / table_remove / array_append mark nodes as changed, and
+ * Doc#emit_preserving re-emits the original source with only those
+ * edits spliced in — comments, blank lines, indentation, spacing and
+ * CRLF endings survive. The engine setters address nodes by pointer,
+ * so the Ruby face addresses them by a dotted key path from the
+ * document root (bare and quoted components; dots inside quotes do
+ * not split; array elements are not path components). Value text is
+ * TOML text ("42", '"s"', "{a = 1}", "[1, 2]"), validated by the
+ * engine — a rejected text leaves the document unchanged. */
+
+static int path_ws(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+static int path_hex(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* decoded key component being built: a stack buffer with a malloc
+ * fallback for long keys */
+typedef struct {
+    char stack[256];
+    char *data;
+    size_t len;
+    size_t cap;
+    int oom;
+} pkey;
+
+static void pkey_init(pkey *k) {
+    k->data = k->stack;
+    k->len = 0;
+    k->cap = sizeof(k->stack);
+    k->oom = 0;
+}
+
+static void pkey_free(pkey *k) {
+    if (k->data != k->stack) free(k->data);
+}
+
+static void pkey_push(pkey *k, char c) {
+    if (k->oom) return;
+    if (k->len == k->cap) {
+        size_t ncap = k->cap * 2;
+        char *p = (k->data == k->stack) ? (char *)malloc(ncap)
+                                        : (char *)realloc(k->data, ncap);
+        if (p == NULL) {
+            k->oom = 1;
+            return;
+        }
+        if (k->data == k->stack) memcpy(p, k->data, k->len);
+        k->data = p;
+        k->cap = ncap;
+    }
+    k->data[k->len++] = c;
+}
+
+/* UTF-8 encode a code point decoded from a basic-string \u / \U escape */
+static void pkey_push_cp(pkey *k, unsigned long cp) {
+    if (cp <= 0x7F) {
+        pkey_push(k, (char)cp);
+    } else if (cp <= 0x7FF) {
+        pkey_push(k, (char)(0xC0 | (cp >> 6)));
+        pkey_push(k, (char)(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        pkey_push(k, (char)(0xE0 | (cp >> 12)));
+        pkey_push(k, (char)(0x80 | ((cp >> 6) & 0x3F)));
+        pkey_push(k, (char)(0x80 | (cp & 0x3F)));
+    } else {
+        pkey_push(k, (char)(0xF0 | (cp >> 18)));
+        pkey_push(k, (char)(0x80 | ((cp >> 12) & 0x3F)));
+        pkey_push(k, (char)(0x80 | ((cp >> 6) & 0x3F)));
+        pkey_push(k, (char)(0x80 | (cp & 0x3F)));
+    }
+}
+
+typedef enum {
+    PATH_OK = 0,
+    PATH_MALFORMED,
+    PATH_NOT_FOUND,
+    PATH_OOM
+} path_result;
+
+/* Walk a dotted key path from the document root through tables.
+ * Components are bare text or quoted ("basic" with TOML escapes, or
+ * 'literal'); whitespace around components and dots is ignored. */
+static const teptris_node *resolve_path(const teptris_document *doc,
+                                        const char *path, size_t len,
+                                        path_result *res) {
+    const teptris_node *cur = teptris_document_root(doc);
+    size_t i = 0;
+    *res = PATH_OK;
+    for (;;) {
+        pkey k;
+        size_t j, c;
+        int last, closed;
+        char q;
+        pkey_init(&k);
+        while (i < len && path_ws(path[i])) i++;
+        if (i >= len) {
+            pkey_free(&k);
+            *res = PATH_MALFORMED;
+            return NULL;
+        }
+        if (path[i] == '"' || path[i] == '\'') {
+            q = path[i++];
+            closed = 0;
+            while (i < len) {
+                char ch = path[i];
+                if (ch == q) {
+                    i++;
+                    closed = 1;
+                    break;
+                }
+                if (q == '"' && ch == '\\') {
+                    char e;
+                    i++;
+                    if (i >= len) break;
+                    e = path[i++];
+                    switch (e) {
+                    case 'b': pkey_push(&k, '\b'); break;
+                    case 't': pkey_push(&k, '\t'); break;
+                    case 'n': pkey_push(&k, '\n'); break;
+                    case 'f': pkey_push(&k, '\f'); break;
+                    case 'r': pkey_push(&k, '\r'); break;
+                    case '"': pkey_push(&k, '"'); break;
+                    case '\\': pkey_push(&k, '\\'); break;
+                    case 'u':
+                    case 'U': {
+                        int nd = (e == 'u') ? 4 : 8;
+                        int got = 0;
+                        unsigned long cp = 0;
+                        while (got < nd && i < len) {
+                            int h = path_hex(path[i]);
+                            if (h < 0) break;
+                            cp = (cp << 4) | (unsigned long)h;
+                            i++;
+                            got++;
+                        }
+                        if (got != nd || cp > 0x10FFFF ||
+                            (cp >= 0xD800 && cp <= 0xDFFF)) {
+                            pkey_free(&k);
+                            *res = PATH_MALFORMED;
+                            return NULL;
+                        }
+                        pkey_push_cp(&k, cp);
+                        break;
+                    }
+                    default:
+                        pkey_free(&k);
+                        *res = PATH_MALFORMED;
+                        return NULL;
+                    }
+                    continue;
+                }
+                pkey_push(&k, ch);
+                i++;
+            }
+            if (!closed) {
+                pkey_free(&k);
+                *res = PATH_MALFORMED;
+                return NULL;
+            }
+        } else {
+            size_t start = i;
+            while (i < len && path[i] != '.') {
+                if (path[i] == '"' || path[i] == '\'') {
+                    pkey_free(&k);
+                    *res = PATH_MALFORMED;
+                    return NULL;
+                }
+                i++;
+            }
+            j = i;
+            while (j > start && path_ws(path[j - 1])) j--;
+            if (j == start) {
+                pkey_free(&k);
+                *res = PATH_MALFORMED;
+                return NULL;
+            }
+            for (c = start; c < j; c++) pkey_push(&k, path[c]);
+        }
+        if (k.oom) {
+            pkey_free(&k);
+            *res = PATH_OOM;
+            return NULL;
+        }
+        while (i < len && path_ws(path[i])) i++;
+        last = (i >= len);
+        if (!last && path[i] != '.') {
+            pkey_free(&k);
+            *res = PATH_MALFORMED;
+            return NULL;
+        }
+        if (cur == NULL || teptris_node_kind(cur) != TEPTRIS_TABLE) {
+            pkey_free(&k);
+            *res = PATH_NOT_FOUND;
+            return NULL;
+        }
+        cur = teptris_node_table_get(cur, k.data, k.len);
+        pkey_free(&k);
+        if (cur == NULL) {
+            *res = PATH_NOT_FOUND;
+            return NULL;
+        }
+        if (last) return cur;
+        i++; /* the '.' */
+    }
+}
+
+/* raise the path-resolution failure: malformed path text, an absent
+ * member, or allocation failure (which bubbles as NoMemoryError) */
+static void raise_path_error(const char *what, VALUE path, path_result res) {
+    char msg[192];
+    long n;
+    if (res == PATH_OOM) rb_memerror();
+    if (res == PATH_MALFORMED) {
+        snprintf(msg, sizeof msg, "%s: malformed key path", what);
+        raise_teptris(msg);
+        return;
+    }
+    n = RSTRING_LEN(path);
+    if (n > 120) n = 120;
+    snprintf(msg, sizeof msg, "%s: no such key: %.*s", what, (int)n,
+             RSTRING_PTR(path));
+    raise_teptris(msg);
+}
+
+/* the table a table_set / table_remove path names: nil or "" is the
+ * document root */
+static const teptris_node *resolve_table(doc_owner *d, const char *what,
+                                         VALUE path) {
+    path_result res = PATH_OK;
+    const teptris_node *tbl;
+    if (NIL_P(path)) return teptris_document_root(d->doc);
+    StringValue(path);
+    if (RSTRING_LEN(path) == 0) return teptris_document_root(d->doc);
+    tbl = resolve_path(d->doc, RSTRING_PTR(path), (size_t)RSTRING_LEN(path),
+                       &res);
+    if (tbl == NULL) raise_path_error(what, path, res);
+    return tbl;
+}
+
+/* The engine links every CST statement to the DOM node it produced
+ * when the CST is built (TEPTRIS_OPT_CST at parse, or on demand at the
+ * first preserving emit). A removal detaches its node from the table,
+ * so an on-demand build after the mutation could no longer link that
+ * statement — prime the CST while the DOM still matches the source,
+ * before the first mutation. The prime emit is read-only on an
+ * unmutated document: no node carries a mark yet. */
+static void cst_prime(doc_owner *d) {
+    char *buf = NULL;
+    size_t len = 0;
+    teptris_status st;
+    if (d->cst_ready) return;
+    st = teptris_document_emit_preserving(d->doc, &buf, &len);
+    if (st == TEPTRIS_ERR_ALLOC) rb_memerror();
+    if (st != TEPTRIS_OK) raise_teptris("CST unavailable for this document");
+    free(buf);
+    d->cst_ready = 1;
+}
+
+/* Doc#set_value(path, text): replace the value a dotted path names
+ * with TOML text (engine-validated). Only the value's own bytes
+ * change in emit_preserving. Returns self. */
+static VALUE doc_set_value(VALUE self, VALUE path, VALUE text) {
+    doc_owner *d = doc_self(self);
+    path_result res = PATH_OK;
+    const teptris_node *n;
+    teptris_status st;
+    StringValue(path);
+    StringValue(text);
+    n = resolve_path(d->doc, RSTRING_PTR(path), (size_t)RSTRING_LEN(path),
+                     &res);
+    if (n == NULL) raise_path_error("set_value", path, res);
+    cst_prime(d);
+    st = teptris_node_set_value(d->doc, n, RSTRING_PTR(text),
+                                (size_t)RSTRING_LEN(text));
+    if (st == TEPTRIS_ERR_ALLOC) rb_memerror();
+    if (st != TEPTRIS_OK)
+        raise_teptris("set_value: a section is structure, not a value, "
+                      "or the text is not exactly one TOML value");
+    return self;
+}
+
+/* Doc#table_set(path, key, text): replace an existing key's value or
+ * insert a new key/value statement in the table a dotted path names
+ * (nil or "" = the document root). Returns self. */
+static VALUE doc_table_set(VALUE self, VALUE path, VALUE key, VALUE text) {
+    doc_owner *d = doc_self(self);
+    const teptris_node *tbl;
+    teptris_status st;
+    StringValue(key);
+    StringValue(text);
+    tbl = resolve_table(d, "table_set", path);
+    cst_prime(d);
+    st = teptris_node_table_set_value(d->doc, tbl, RSTRING_PTR(key),
+                                      (size_t)RSTRING_LEN(key),
+                                      RSTRING_PTR(text),
+                                      (size_t)RSTRING_LEN(text));
+    if (st == TEPTRIS_ERR_ALLOC) rb_memerror();
+    if (st != TEPTRIS_OK)
+        raise_teptris("table_set: the target is not a table, or the key "
+                      "or value text is invalid");
+    return self;
+}
+
+/* Doc#table_remove(path, key): remove a key from the table a dotted
+ * path names (nil or "" = the document root); the statement's whole
+ * line goes with it. Returns self. */
+static VALUE doc_table_remove(VALUE self, VALUE path, VALUE key) {
+    doc_owner *d = doc_self(self);
+    const teptris_node *tbl;
+    teptris_status st;
+    StringValue(key);
+    tbl = resolve_table(d, "table_remove", path);
+    cst_prime(d);
+    st = teptris_node_table_remove(d->doc, tbl, RSTRING_PTR(key),
+                                   (size_t)RSTRING_LEN(key));
+    if (st == TEPTRIS_ERR_ALLOC) rb_memerror();
+    if (st == TEPTRIS_ERR_STATE) raise_teptris("table_remove: no such key");
+    if (st != TEPTRIS_OK)
+        raise_teptris("table_remove: the target is not a table, or the "
+                      "key names a section");
+    return self;
+}
+
+/* Doc#array_append(path, text): append one element to the array value
+ * a dotted path names (the array re-emits in canonical form). Returns
+ * self. */
+static VALUE doc_array_append(VALUE self, VALUE path, VALUE text) {
+    doc_owner *d = doc_self(self);
+    path_result res = PATH_OK;
+    const teptris_node *arr;
+    teptris_status st;
+    StringValue(path);
+    StringValue(text);
+    arr = resolve_path(d->doc, RSTRING_PTR(path), (size_t)RSTRING_LEN(path),
+                       &res);
+    if (arr == NULL) raise_path_error("array_append", path, res);
+    cst_prime(d);
+    st = teptris_node_array_append(d->doc, arr, RSTRING_PTR(text),
+                                   (size_t)RSTRING_LEN(text));
+    if (st == TEPTRIS_ERR_ALLOC) rb_memerror();
+    if (st != TEPTRIS_OK)
+        raise_teptris("array_append: the target is not an array value, or "
+                      "the text is not exactly one TOML value");
+    return self;
+}
+
+/* Doc#emit_preserving: the document's original bytes with only the
+ * CST mutations spliced in. Teptris::Error when the document has no
+ * source or an inserted key has no statement to anchor to. */
+static VALUE doc_emit_preserving(VALUE self) {
+    doc_owner *d = doc_self(self);
+    char *buf = NULL;
+    size_t len = 0;
+    teptris_status st = teptris_document_emit_preserving(d->doc, &buf, &len);
+    if (st == TEPTRIS_ERR_ALLOC) rb_memerror();
+    if (st != TEPTRIS_OK)
+        raise_teptris("emit_preserving: the document has no source, or an "
+                      "inserted key has no statement to anchor to");
+    d->cst_ready = 1;
+    VALUE out = rb_utf8_str_new(buf, (long)len);
+    free(buf);
+    return out;
+}
+
+/* TeptrisExt.dump_preserving(doc): Doc#emit_preserving on a checked
+ * document handle (TypeError on anything else, like dump_doc). */
+static VALUE ext_dump_preserving(VALUE self, VALUE rbdoc) {
+    (void)self;
+    (void)doc_self(rbdoc); /* TypedData_Get_Struct: TypeError on non-docs */
+    return doc_emit_preserving(rbdoc);
 }
 
 /* TeptrisExt.diagnostics(toml): every diagnostic the recovery pass
@@ -1516,9 +1898,15 @@ void TEPTRIS_INIT_SYMBOL(void) {
     rb_undef_alloc_func(cDoc);
     rb_define_method(cDoc, "sourcemap", doc_sourcemap, 0);
     rb_define_method(cDoc, "span", doc_span, 1);
+    rb_define_method(cDoc, "set_value", doc_set_value, 2);
+    rb_define_method(cDoc, "table_set", doc_table_set, 3);
+    rb_define_method(cDoc, "table_remove", doc_table_remove, 2);
+    rb_define_method(cDoc, "array_append", doc_array_append, 2);
+    rb_define_method(cDoc, "emit_preserving", doc_emit_preserving, 0);
     rb_define_module_function(m, "load", ext_load, -1);
     rb_define_module_function(m, "load_doc", ext_load_doc, -1);
     rb_define_module_function(m, "dump_doc", ext_dump_doc, 1);
+    rb_define_module_function(m, "dump_preserving", ext_dump_preserving, 1);
     rb_define_module_function(m, "load_lazy", ext_load_lazy, 1);
     rb_define_module_function(m, "load_batch", ext_load_batch, -1);
     rb_define_module_function(m, "load_slice", ext_load_slice, -1);
