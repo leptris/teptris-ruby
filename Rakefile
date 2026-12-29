@@ -71,8 +71,14 @@ def engine_tarball(version, build)
           "#{repo} - the Rakefile pin is stale. Cut the engine " \
           "release first (teptris release.yml) or move LIBTEPTRIS_VERSION."
   end
-  url = "https://api.github.com/repos/#{repo}/tarball/v#{version}"
-  sh "curl -sL #{url} | tar xz -C #{build} --strip-components=1"
+  # the archive endpoint (codeload), never api.github.com: the
+  # unauthenticated REST API is rate-limited per IP and shared runner
+  # pools exhaust it - the 403 JSON body then reads as "gzip: stdin:
+  # not in gzip format" in tar (three assemble cells failed that way
+  # on the v0.3.40.1 release run, 2026-12-29). codeload carries no
+  # such budget. curl -f so an HTTP error fails the fetch itself.
+  url = "https://github.com/#{repo}/archive/refs/tags/v#{version}.tar.gz"
+  sh "curl -fsSL #{url} | tar xz -C #{build} --strip-components=1"
 end
 
 # The static archive a cmake build leaves: libteptris.a (Ninja/Make on
