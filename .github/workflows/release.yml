@@ -191,7 +191,7 @@ jobs:
     with:
       gem: teptris
       engine_repo: leptris/teptris
-      engine_version: '0.3.40'
+      engine_version: '0.3.41'
       ref: ${{ needs.bump.outputs.sha }}
       publish: false
     secrets: inherit
