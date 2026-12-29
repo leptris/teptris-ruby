@@ -37,7 +37,16 @@ RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
 
   it "declares the per-platform minor policy as the gem-content truth" do
     expect(Teptris::Supported::DEFAULT_MINORS).to eq(%w[3.3 3.4 4.0 4.1])
-    expect(Teptris::Supported.minors_for("x86_64-linux-gnu")).to eq(%w[3.3 3.4 4.0 4.1])
+    # the six unix fat platforms carry the full 3.0-4.1 ladder (#230)
+    %w[x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl
+       aarch64-linux-musl x86_64-darwin arm64-darwin].each do |platform|
+      expect(Teptris::Supported.minors_for(platform))
+        .to eq(%w[3.0 3.1 3.2 3.3 3.4 4.0 4.1])
+    end
+    # the emulated multi-minor tiers keep DEFAULT_MINORS
+    %w[arm-linux-gnu powerpc64le-linux-gnu s390x-linux-gnu].each do |platform|
+      expect(Teptris::Supported.minors_for(platform)).to eq(%w[3.3 3.4 4.0 4.1])
+    end
     expect(Teptris::Supported.minors_for("riscv64-linux-gnu")).to eq(%w[3.3])
     expect(Teptris::Supported.minors_for("x64-mingw32")).to eq(%w[3.0])
     expect(Teptris::Supported.minors_for("x64-mingw-ucrt")).to eq(%w[3.1 3.2 3.3 3.4 4.0 4.1])

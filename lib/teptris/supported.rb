@@ -35,15 +35,30 @@ module Teptris::Supported
 
   DEFAULT_MINORS = %w[3.3 3.4 4.0 4.1].freeze
 
-  # Platforms whose minor set differs from DEFAULT_MINORS: the windows
-  # legacy-DLL ladder (a PE DLL binds its build Ruby's runtime, so
-  # mingw32 carries only 3.0), the ucrt sets (they carry 4.1 since
-  # RubyInstaller-4.1.0-1, 2026-12-26 — setup-ruby serves it for `4.1`
-  # since v1.352.0; before that its Windows 4.1 was the mswin MSVC
-  # build, a different ABI the ucrt gems cannot use), and the emulated
-  # single-minor tiers (qemu training costs minutes; one gem beats
-  # none).
+  # The unix fat platforms carry the full 3.0-4.1 ladder — prebuilt
+  # extensions for every Ruby still running (issue #230). The 3.0-3.2
+  # images exist in the bullseye and alpine families the gnu and musl
+  # cells prefer (3.0 has no bookworm tag), and ruby/setup-ruby serves
+  # darwin-x64 and darwin-arm64 builds for all three. The emulated qemu
+  # tiers keep DEFAULT_MINORS: 3.0 has no bookworm/trixie tag, so the
+  # bookworm-family cells (powerpc64le, s390x) could not resolve it.
+  UNIX_FAT_MINORS = %w[3.0 3.1 3.2 3.3 3.4 4.0 4.1].freeze
+
+  # Platforms whose minor set differs from DEFAULT_MINORS: the six unix
+  # fat platforms (the ladder above), the windows legacy-DLL ladder (a
+  # PE DLL binds its build Ruby's runtime, so mingw32 carries only
+  # 3.0), the ucrt sets (they carry 4.1 since RubyInstaller-4.1.0-1,
+  # 2026-12-26 — setup-ruby serves it for `4.1` since v1.352.0; before
+  # that its Windows 4.1 was the mswin MSVC build, a different ABI the
+  # ucrt gems cannot use), and the emulated single-minor tiers (qemu
+  # training costs minutes; one gem beats none).
   MINORS_BY_PLATFORM = {
+    "x86_64-linux-gnu" => UNIX_FAT_MINORS,
+    "aarch64-linux-gnu" => UNIX_FAT_MINORS,
+    "x86_64-linux-musl" => UNIX_FAT_MINORS,
+    "aarch64-linux-musl" => UNIX_FAT_MINORS,
+    "x86_64-darwin" => UNIX_FAT_MINORS,
+    "arm64-darwin" => UNIX_FAT_MINORS,
     "x64-mingw32" => %w[3.0],
     "x64-mingw-ucrt" => %w[3.1 3.2 3.3 3.4 4.0 4.1],
     "aarch64-mingw-ucrt" => %w[3.4 4.0 4.1],
