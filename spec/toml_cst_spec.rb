@@ -240,12 +240,14 @@ RSpec.describe "format-preserving CST edits (teptris-ruby#241, teptris#252)" do
       doc = Teptris::TOML.load_doc("a = 1\n")
       expect { doc.set_value("\"unterminated", "1") }
         .to raise_error(Teptris::Error, /malformed key path/)
+      # the empty path resolves to the root node (the engine's path
+      # grammar), so the engine rejects it as a section / non-array
       expect { doc.set_value("", "1") }
-        .to raise_error(Teptris::Error, /malformed key path/)
+        .to raise_error(Teptris::Error, /section is structure/)
       expect { doc.set_value("a..b", "1") }
-        .to raise_error(Teptris::Error)
-      expect { doc.array_append("", "1") }
         .to raise_error(Teptris::Error, /malformed key path/)
+      expect { doc.array_append("", "1") }
+        .to raise_error(Teptris::Error, /not an array value/)
     end
   end
 
@@ -312,6 +314,120 @@ RSpec.describe "format-preserving CST edits (teptris-ruby#241, teptris#252)" do
     it "rejects a non-document in dump_preserving" do
       expect { Teptris::TOML.dump_preserving("not a doc") }
         .to raise_error(TypeError)
+    end
+  end
+
+  describe "rename_key (teptris#260)" do
+    it "renames a key in place and keeps the line's other bytes" do
+      doc = Teptris::TOML.load_doc(
+        "# hdr\nversion = \"1.0\"  # keep\n'q key' = [ 1,  2 ]  # arr\n" \
+          "\n[t]\nx = 1\n"
+      )
+      ret = doc.rename_key(nil, "version", "ver")
+      expect(ret).to equal(doc)
+      doc.rename_key(nil, "q key", "my key")
+      doc.rename_key("t", "x", "a.b")
+      expect(doc.emit_preserving).to eq(
+        "# hdr\nver = \"1.0\"  # keep\n'my key' = [ 1,  2 ]  # arr\n" \
+          "\n[t]\n'a.b' = 1\n"
+      )
+      expect(Teptris::TOML.load(doc.emit_preserving))
+        .to eq(Teptris::TOML.load(Teptris::TOML.dump_doc(doc)))
+    end
+
+    it "renames a dotted key component and a key inside an inline table" do
+      doc = Teptris::TOML.load_doc("[d]\na.b = 1\nz = 0\n")
+      doc.rename_key("d.a", "b", "c")
+      expect(doc.emit_preserving).to eq("[d]\na.c = 1\nz = 0\n")
+
+      doc = Teptris::TOML.load_doc("t = { a = 1, b = 2 }  # keep\n")
+      doc.rename_key("t", "a", "x")
+      expect(doc.emit_preserving).to eq("t = {x = 1, b = 2}  # keep\n")
+    end
+
+    it "renames keys of an array-of-tables element addressed by index" do
+      doc = Teptris::TOML.load_doc(
+        "[[items]]\nsku = \"A\"\n[[items]]\nsku = \"B\"\n"
+      )
+      doc.rename_key("items.1", "sku", "code")
+      expect(doc.emit_preserving)
+        .to eq("[[items]]\nsku = \"A\"\n[[items]]\ncode = \"B\"\n")
+      expect(doc.get("items.1.code")).to eq("B")
+    end
+
+    it "decodes quoted/escaped key names and spells new keys canonically" do
+      doc = Teptris::TOML.load_doc("\"tab\\tkey\" = 1\n")
+      doc.rename_key(nil, "tab\tkey", "plain")
+      expect(doc.emit_preserving).to eq("plain = 1\n")
+
+      # renaming to the same decoded name keeps the original spelling
+      doc = Teptris::TOML.load_doc("'keep me' = 2\n")
+      doc.rename_key(nil, "keep me", "keep me")
+      expect(doc.emit_preserving).to eq("'keep me' = 2\n")
+    end
+
+    it "rejects absent keys, collisions, sections and invalid new names" do
+      src = "a = 1\nb = 2\n[t]\nx = 1\n"
+      doc = Teptris::TOML.load_doc(src)
+      expect { doc.rename_key(nil, "nope", "x") }
+        .to raise_error(Teptris::Error, /no such key/)
+      expect { doc.rename_key(nil, "a", "b") }
+        .to raise_error(Teptris::Error)
+      expect { doc.rename_key(nil, "t", "u") }.to raise_error(Teptris::Error)
+      expect { doc.rename_key(nil, "a", "") }.to raise_error(Teptris::Error)
+      expect { doc.rename_key(nil, "a", "bad\nname") }
+        .to raise_error(Teptris::Error)
+      expect { doc.rename_key("missing", "a", "b") }
+        .to raise_error(Teptris::Error, /no such key/)
+      expect(doc.emit_preserving).to eq(src)
+    end
+  end
+
+  describe "remove_table (teptris#260)" do
+    it "removes a section with its subtree and keeps surrounding comments" do
+      doc = Teptris::TOML.load_doc(
+        "# before\na = 1\n\n[serve]  # hdr\nport = 8080  # t\n\n" \
+          "[serve.tls]\ncert = 'x'\n\n# between\n[log]\nlevel = 'info'\n"
+      )
+      ret = doc.remove_table("serve")
+      expect(ret).to equal(doc)
+      # blank lines around the removed statements stay; comments of a
+      # removed header's own line go with it
+      expect(doc.emit_preserving)
+        .to eq("# before\na = 1\n\n\n\n# between\n[log]\nlevel = 'info'\n")
+      expect(doc.get("serve")).to be_nil
+      expect(Teptris::TOML.load(doc.emit_preserving))
+        .to eq(Teptris::TOML.load(Teptris::TOML.dump_doc(doc)))
+    end
+
+    it "removes an array-of-tables element by index and the array by name" do
+      doc = Teptris::TOML.load_doc("[[items]]\nsku = 'A'\n[[items]]\nsku = 'B'\n")
+      doc.remove_table("items.0")
+      expect(doc.emit_preserving).to eq("[[items]]\nsku = 'B'\n")
+      expect(doc.get("items").length).to eq(1)
+
+      doc.remove_table("items") # the array-of-tables array: every element
+      expect(doc.emit_preserving).to eq("")
+      expect(doc.get("items")).to be_nil
+    end
+
+    it "resolves quoted section names" do
+      doc = Teptris::TOML.load_doc("[a.b]\nx = 1\n[\"c d\"]\ny = 2\n")
+      doc.remove_table("'c d'")
+      expect(doc.emit_preserving).to eq("[a.b]\nx = 1\n")
+    end
+
+    it "rejects the root, implicit tables, inline tables, values and absence" do
+      src = "a = 1\nt = { x = 1 }\n[imp.sub]\nk = 1\n"
+      doc = Teptris::TOML.load_doc(src)
+      expect { doc.remove_table("") }.to raise_error(Teptris::Error)
+      expect { doc.remove_table(nil) }.to raise_error(Teptris::Error)
+      expect { doc.remove_table("imp") }.to raise_error(Teptris::Error)
+      expect { doc.remove_table("t") }.to raise_error(Teptris::Error)
+      expect { doc.remove_table("a") }.to raise_error(Teptris::Error)
+      expect { doc.remove_table("missing") }
+        .to raise_error(Teptris::Error, /no such key/)
+      expect(doc.emit_preserving).to eq(src)
     end
   end
 end

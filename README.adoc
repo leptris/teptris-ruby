@@ -250,7 +250,7 @@ doc.emit_preserving
 Teptris::TOML.dump_preserving(doc)           # the same bytes
 ----
 
-- `doc.set_value(path, text)` — replace the value a dotted path names
+- `doc.set_value(path, text)` — replace the value a path names
   (the node's kind may change; a section is structure, not a value).
 - `doc.table_set(path, key, text)` — replace an existing key's value or
   insert a new `key = value` statement in the table `path` names; an
@@ -259,21 +259,71 @@ Teptris::TOML.dump_preserving(doc)           # the same bytes
   ending). `nil` or `""` addresses the root table.
 - `doc.table_remove(path, key)` — remove a key; the statement's whole
   line (trailing comment included) goes with it.
+- `doc.rename_key(table_path, key, new_key)` — rename an existing key
+  in the table `table_path` names (engine 0.3.42+); the value and the
+  line's other bytes are kept and `new_key` re-emits in the canonical
+  TOML spelling. `key` and `new_key` are the decoded key names.
+- `doc.remove_table(path)` — remove a `[table]` or an
+  `[[array-of-tables]]` element (engine 0.3.42+) with its whole
+  subtree; an array-of-tables array node removes every element. Blank
+  lines and standalone comments around the removed statements stay.
 - `doc.array_append(path, text)` — append one element to the array
   value `path` names (the array re-emits in canonical form, so comments
   inside it do not survive).
 - `doc.emit_preserving` / `Teptris::TOML.dump_preserving(doc)` — the
   original bytes with only the edits spliced in (idempotent).
 
-Paths are dotted key paths from the document root: bare components and
-quoted components (`"a.b".c` — a dot inside quotes does not split;
-basic-string escapes and `'literal'` components decode as in TOML).
-Array elements and array-of-tables elements are not path components.
-A malformed path, an absent key, a section target or an invalid value
-text raises `Teptris::Error`; a failed mutation leaves the document
-unchanged. `emit_preserving` raises `Teptris::Error` when an inserted
-key has no statement to anchor to (a table that owns neither a header
-nor a statement, e.g. the implicit parent of `[a.b]`).
+Paths are TOML paths from the document root, resolved through the
+engine's shared grammar (engine 0.3.42+): bare components, basic-quoted
+components (`"a.b".c` — a dot inside quotes does not split; basic-string
+escapes decode) and literal-quoted components (`'lit'`), plus 0-based
+decimal array indices on arrays and arrays of tables (`items.0.sku`,
+`arr.2`); whitespace around components and dots is ignored. A malformed
+path, an absent key, a section target or an invalid value text raises
+`Teptris::Error`; a failed mutation leaves the document unchanged.
+`emit_preserving` raises `Teptris::Error` when an inserted key has no
+statement to anchor to (a table that owns neither a header nor a
+statement, e.g. the implicit parent of `[a.b]`).
+
+=== Path lookup and `Doc#get` (engine 0.3.42+)
+
+The same path grammar addresses values through the read-only face of a
+retained document:
+
+[source,ruby]
+----
+doc = Teptris::TOML.load_doc("title = \"demo\"\n[owner]\nname = \"x\"\n[[items]]\nsku = \"A\"\n[[items]]\nsku = \"B\"\n")
+doc.get("title")        # => "demo"
+doc.get("owner")        # => {"name" => "x"}
+doc.get("items.1.sku")  # => "B"
+doc.get("missing")      # => nil
+doc.get("a..b")         # raises ArgumentError (malformed path)
+----
+
+`doc.get(path)` materializes the addressed value exactly as
+`Teptris::TOML.load` does (Hash/Array/String/Integer/Float/true/false/
+Time/Date); the empty path returns the whole document. `doc.span(path)`
+returns the `[start, end]` byte offsets of the statement that defines
+the node (a value's bytes, or a `[table]` / `[[items]]` header for a
+section node), and `nil` when the path does not resolve or the node has
+no statement of its own. Resolution is kind-driven: on a table a digit
+component is a key (`tables.0`), while on an array only a decimal index
+resolves (`items.0`, `arr.2`); a quoted component is always a key.
+
+=== Multi-error diagnostics (`Teptris::TOML.validate`)
+
+`Teptris::TOML.validate(toml, strict: nil)` returns every diagnostic the
+engine's recovery pass confirms, in source order, as
+`Teptris::Diagnostic` objects (`[]` = valid); `load`/`safe_load` keep
+raising the first error as `Teptris::ParseError`. `strict: :toml_1_0`
+applies the strict TOML 1.0 grammar to the recovery pass too, so the
+TOML 1.1 extensions are reported as diagnostics:
+
+[source,ruby]
+----
+Teptris::TOML.validate("s = \"\\e\"\n")                     # => []
+Teptris::TOML.validate("s = \"\\e\"\n", strict: :toml_1_0)  # => [#<Teptris::Diagnostic ...>]
+----
 
 === Schema validation (engine 0.3.20+)
 
