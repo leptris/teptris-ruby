@@ -12,19 +12,17 @@ module EnsureRuntimeDeps
   module_function
 
   def install!
+    Gem::Specification.reset
+    require "yeptris"
+  rescue LoadError => first
+    # not loadable yet — install the runtime dependency and retry
     begin
+      install_yeptris
       Gem::Specification.reset
       require "yeptris"
-    rescue LoadError => first
-      # not loadable yet — install the runtime dependency and retry
-      begin
-        install_yeptris
-        Gem::Specification.reset
-        require "yeptris"
-      rescue LoadError => e
-        abort "ensure_runtime_deps: yeptris is still not loadable after " \
-              "install (#{e.message}; first failure: #{first.message})"
-      end
+    rescue LoadError => e
+      abort "ensure_runtime_deps: yeptris is still not loadable after " \
+            "install (#{e.message}; first failure: #{first.message})"
     end
   end
 
