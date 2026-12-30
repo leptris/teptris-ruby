@@ -21,11 +21,36 @@ permissions:
   contents: read
 
 jobs:
+  # The version the release run just published, read from the release
+  # run's own commit. Asking rubygems.org for "latest" here raced the
+  # index: the auto-run fired ~40s after the publish job and
+  # latest.json still answered the previous version (0.3.40.0 for the
+  # 0.3.41.0 wave, 2026-12-30), so the smoke exercised a set that
+  # predates the new minors and failed cells for them.
+  resolve:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's/.*VERSION *= *"([^"]+)".*/\1/p' lib/teptris/version.rb | head -1)"
+          [ -n "$version" ] || { echo "::error::no VERSION constant in lib/teptris/version.rb"; exit 1; }
+          echo "smoking released version ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
   smoke:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    needs: resolve
+    if: always() && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     uses: leptris/.github/.github/workflows/native-gem-smoke.yml@main
     with:
       gem: teptris
-      version: ${{ inputs.version || '' }}
+      version: ${{ inputs.version || needs.resolve.outputs.version }}
       ref: ${{ github.event.workflow_run.head_sha || github.sha }}
     secrets: inherit
