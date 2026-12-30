@@ -52,4 +52,21 @@ RSpec.describe "strict TOML 1.0 mode" do
     expect { Teptris::TOML.safe_load("a = 1\n", strict: 1) }
       .to raise_error(ArgumentError)
   end
+
+  it "validate(strict: :toml_1_0) reports the TOML 1.1 extensions" do
+    expect(Teptris::TOML.validate("a = 1\n")).to eq([])
+    expect(Teptris::TOML.validate("s = \"\\e\"\n")).to eq([])
+    expect(Teptris::TOML.validate("a = 1\n[t]\nb = 2\n", strict: :toml_1_0))
+      .to eq([])
+    diags = Teptris::TOML.validate("s = \"\\e\"\n", strict: :toml_1_0)
+    expect(diags.length).to eq(1)
+    expect(diags[0]).to be_a(Teptris::Diagnostic)
+    expect(diags[0].line).to eq(1)
+    diags = Teptris::TOML.validate("t = 07:32\nx = { a = 1, }\n",
+                                   strict: :toml_1_0)
+    expect(diags.map(&:line)).to eq([1, 2])
+    expect { Teptris::TOML.validate("a = 1\n", strict: :bogus) }
+      .to raise_error(ArgumentError)
+    expect { Teptris::TOML.validate(1) }.to raise_error(ArgumentError)
+  end
 end
