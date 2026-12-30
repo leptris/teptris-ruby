@@ -12,11 +12,20 @@ module EnsureRuntimeDeps
   module_function
 
   def install!
-    install_yeptris
-    Gem::Specification.reset
-    require "yeptris"
-  rescue LoadError => e
-    abort "ensure_runtime_deps: yeptris is still not loadable after install (#{e.message})"
+    begin
+      Gem::Specification.reset
+      require "yeptris"
+    rescue LoadError => first
+      # not loadable yet — install the runtime dependency and retry
+      begin
+        install_yeptris
+        Gem::Specification.reset
+        require "yeptris"
+      rescue LoadError => e
+        abort "ensure_runtime_deps: yeptris is still not loadable after " \
+              "install (#{e.message}; first failure: #{first.message})"
+      end
+    end
   end
 
   def install_yeptris
@@ -74,12 +83,19 @@ module EnsureRuntimeDeps
 
   def install_platform
     requirement = yeptris_requirement
+    # PLATFORM (the platform under test, exported by the shared
+    # verify/smoke lanes) pins the dependency to the matching platform
+    # gem: on Ruby 3.0-3.2 an unpinned install inside a glibc container
+    # can resolve the dependency's musl variant (RubyGems parses both
+    # linux platforms as version-nil "linux").
+    platform = ENV["PLATFORM"].to_s
+    pin = platform.empty? ? [] : ["--platform", platform]
     attempts = 0
     success = false
     until success || attempts >= 3
       attempts += 1
       success = system(RbConfig.ruby, "-S", "gem", "install", "yeptris",
-                       "-v", requirement, "--no-document",
+                       "-v", requirement, *pin, "--no-document",
                        out: File::NULL, err: File::NULL)
       sleep(5) unless success
     end
