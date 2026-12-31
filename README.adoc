@@ -89,6 +89,11 @@ toolchain — a C compiler is required and the install fails loudly
 without one (the extension is the binding; there is no pure-Ruby
 fallback).
 
+JRuby cannot build or load this extension: it has no C headers, so
+the source gem writes a no-op Makefile and installs without an
+extension; `require "teptris"` then raises the documented `LoadError`
+(there is no pure-Ruby fallback).
+
 The platform list, the per-platform minor map and the gnu glibc floors
 live in `lib/teptris/supported.rb` — the single source of truth the
 shared release workflow (`leptris/.github` `native-gem-release.yml`)
