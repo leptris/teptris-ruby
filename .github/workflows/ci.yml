@@ -204,15 +204,25 @@ jobs:
 
       - name: Pack the x64-mswin64 platform gem
         shell: bash
+        # the mswin build ships gem.cmd only (no extensionless gem for
+        # Git Bash) - inspect and install through RubyGems' own API
         run: |
           rake gem:pack:x64-mswin64
-          gem specification pkg/teptris-*-x64-mswin64.gem platform
+          ruby -rrubygems/package -e '
+            g = Dir["pkg/teptris-*-x64-mswin64.gem"].first or abort "no gem packed"
+            spec = Gem::Package.new(g).spec
+            puts "#{File.basename(g)} platform=#{spec.platform}"
+            abort "unexpected platform #{spec.platform}" unless spec.platform.to_s == "x64-mswin64"
+          '
           ls -la pkg/
 
       - name: Install the packed gem and smoke the native face
         shell: bash
+        # no gem install from bash on mswin (gem.cmd only), and the
+        # gem's runtime dependency (yeptris) has no mswin route: install
+        # without dependency resolution, like verify-gems' --local path
         run: |
-          gem install pkg/teptris-*-x64-mswin64.gem --no-document --force
+          ruby -rrubygems/installer -e 'ARGV.each { |g| Gem::Installer.at(g, force: true).install }' pkg/teptris-*-x64-mswin64.gem
           ruby scripts/gem_verify.rb
           ruby scripts/gem_smoke.rb
 
