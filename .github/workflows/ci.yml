@@ -177,8 +177,8 @@ jobs:
   # (issue #257). This leg keeps the MSVC path honest: the engine +
   # extension compile under the mswin 4.1 runtime, the packed
   # x64-mswin64 gem installs, and the native face round-trips. The
-  # schema face rides yeptris, which has no mswin route yet (its
-  # ruby-platform source gem does not stage the MSVC DLL):
+  # schema face rides yeptris, which has no usable mswin route yet (its
+  # ruby-platform source gem does not stage the MSVC-built libyeptris):
   # scripts/roundtrip_assertions.rb asserts the native bundle + TOML
   # face on mswin and skips schema until yeptris ships one.
   mswin-4-1:
@@ -218,11 +218,21 @@ jobs:
 
       - name: Install the packed gem and smoke the native face
         shell: bash
-        # no gem install from bash on mswin (gem.cmd only), and the
-        # gem's runtime dependency (yeptris) has no mswin route: install
-        # without dependency resolution, like verify-gems' --local path
+        # no `gem` in Git Bash on mswin (gem.cmd only): install through
+        # RubyGems' own API and install the declared runtime dependency
+        # (yeptris) from rubygems.org the way `gem install` would —
+        # activation checks the dependency even though the yeptris
+        # native face has no mswin route yet
         run: |
           ruby -rrubygems/installer -e 'ARGV.each { |g| Gem::Installer.at(g, force: true).install }' pkg/teptris-*-x64-mswin64.gem
+          while IFS=$'\t' read -r dep_name dep_req; do
+            [ -n "$dep_name" ] || continue
+            echo "installing runtime dependency ${dep_name} (${dep_req})"
+            ruby -rrubygems/gem_runner -e 'Gem::GemRunner.new.run(ARGV)' -- install "$dep_name" -v "$dep_req" --no-document
+          done < <(ruby -rrubygems -e '
+            spec = Gem::Specification.find_by_name(ARGV[0])
+            spec.runtime_dependencies.each { |dep| puts "#{dep.name}\t#{dep.requirement}" }
+          ' teptris)
           ruby scripts/gem_verify.rb
           ruby scripts/gem_smoke.rb
 
