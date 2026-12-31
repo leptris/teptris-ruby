@@ -1,5 +1,15 @@
 # frozen_string_literal: true
 
+# JRuby has no C headers and cannot build C extensions (issue #249).
+# The extension is MRI-only by design and lib/teptris.rb raises its
+# documented LoadError when the native bundle is absent — so write the
+# no-op Makefile RubyGems drives (default target, install, clean) and
+# let `gem install` succeed; `require "teptris"` still fails loudly.
+if RUBY_ENGINE == "jruby"
+  File.write("Makefile", "all:\ninstall:\nclean:\n")
+  exit 0
+end
+
 require "mkmf"
 
 # Two modes:
@@ -33,10 +43,25 @@ if archive_mode
   $INCFLAGS << " -I#{inc}"
 else
   $INCFLAGS << " -I#{eng}/src -I#{eng}/src/include"
-  $srcs = ["materialize.c"] + Dir["engine/src/teptris/**/*.c"].sort
-  # link rule must carry the subdir paths (mkmf flattens $objs to
-  # basenames, which breaks once sources live below the ext root)
-  $objs = $srcs.map { |s| s.sub(/\.c\z/, ".o") }
+  sources = ["materialize.c"] + Dir["engine/src/teptris/**/*.c"].sort
+  if RbConfig::CONFIG["OBJEXT"] == "o"
+    $srcs = sources
+    # link rule must carry the subdir paths (mkmf keeps them as given
+    # when OBJEXT is "o", and GNU make's .c.o suffix rule compiles the
+    # engine's nested sources)
+    $objs = $srcs.map { |s| s.sub(/\.c\z/, ".o") }
+  else
+    # mswin (OBJEXT "obj", nmake): mkmf flattens $objs to basenames and
+    # only emits inference rules for the directories in $VPATH, so
+    # nested engine sources are never compiled unless their dirs are
+    # searchable. The engine has no duplicate basenames (issue #249):
+    # pass basenames and add the engine dirs to $VPATH — create_makefile
+    # expands them into {$(srcdir)/engine/...}.c.obj: inference rules.
+    dirs = sources.map { |s| File.dirname(s) }.uniq.reject { |d| d == "." }.sort
+    $VPATH.concat(dirs.map { |d| "$(srcdir)/#{d}" })
+    $srcs = sources.map { |s| File.basename(s) }
+    $objs = $srcs.map { |s| s.sub(/\.c\z/, ".#{RbConfig::CONFIG["OBJEXT"]}") }
+  end
 end
 # On ELF/Mach-O, ruby symbols resolve from the running Ruby process
 # (macOS: dynamic_lookup; ELF shared objects allow undefined syms).
