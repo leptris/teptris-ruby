@@ -167,7 +167,19 @@ jobs:
                     merged=1
                     break
                     ;;
-                  BLOCKED | UNKNOWN | UNSTABLE | BEHIND)
+                  UNSTABLE)
+                    # required checks are green; non-required checks (e.g. a
+                    # release-dryrun matrix triggered by the version bump) may
+                    # still be pending. The merge is allowed once the required
+                    # contexts have passed — try it (leptris/.github#38).
+                    if gh pr merge "$pr" --rebase --delete-branch; then
+                      merged=1
+                      break
+                    fi
+                    echo "release PR state: ${state} (merge refused) — waiting"
+                    sleep 30
+                    ;;
+                  BLOCKED | UNKNOWN | BEHIND)
                     echo "release PR state: ${state} — waiting"
                     sleep 30
                     ;;
