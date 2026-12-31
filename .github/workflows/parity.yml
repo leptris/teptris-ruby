@@ -3,9 +3,9 @@
 #
 # Calls the shared reusable workflow; this repo's row in
 # binding_surface_parity.py names the engine headers, the declaration
-# source and the fast-path face. Starts report-only: record the gap set
-# into .github/binding-surface-baseline.json, then flip report_only to
-# false.
+# source and the fast-path face. The gate: the recorded gap set lives in
+# .github/binding-surface-baseline.json; drift beyond it fails the job
+# (leptris/.github#37).
 name: binding-surface-parity
 
 on:
@@ -25,4 +25,5 @@ jobs:
     with:
       binding: teptris-ruby
       engine_ref: v0.3.42
-      report_only: true
+      report_only: false
+      baseline: .github/binding-surface-baseline.json
