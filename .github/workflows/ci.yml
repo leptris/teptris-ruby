@@ -172,14 +172,15 @@ jobs:
             '
 
   # Ruby 4.1 on Windows also exists as the mswin (MSVC) build — a
-  # different ABI that no platform gem targets (the ucrt gems carry 4.1
-  # since RubyInstaller-4.1.0-1; mswin users get the source gem). This
-  # leg keeps the MSVC build path honest: the engine + extension
-  # compile under the mswin 4.1 runtime and the per-minor bundle
-  # (Init_teptris_native_4_1 — gem-namespaced, issue #233) loads. The
-  # full suite on mswin is blocked on the runtime dependency's own
-  # Windows source build (yeptris ships no mswin gem) — the leg stays at
-  # compile + native load until that lands.
+  # different ABI from the ucrt gems (the ucrt gems carry 4.1 since
+  # RubyInstaller-4.1.0-1) and its own platform gem, x64-mswin64
+  # (issue #257). This leg keeps the MSVC path honest: the engine +
+  # extension compile under the mswin 4.1 runtime, the packed
+  # x64-mswin64 gem installs, and the native face round-trips. The
+  # schema face rides yeptris, which has no mswin route yet (its
+  # ruby-platform source gem does not stage the MSVC DLL):
+  # scripts/roundtrip_assertions.rb asserts the native bundle + TOML
+  # face on mswin and skips schema until yeptris ships one.
   mswin-4-1:
     name: windows-latest ruby mswin-4.1
     runs-on: windows-latest
@@ -200,6 +201,20 @@ jobs:
         # the ext Init reads Teptris::Error/ParseError (teptris/error
         # loads before the bundle; no runtime dependency needed)
         run: ruby -Ilib -rteptris/error -e 'require "teptris/teptris_native_4_1"; puts "mswin 4.1 native OK"'
+
+      - name: Pack the x64-mswin64 platform gem
+        shell: bash
+        run: |
+          rake gem:pack:x64-mswin64
+          gem specification pkg/teptris-*-x64-mswin64.gem platform
+          ls -la pkg/
+
+      - name: Install the packed gem and smoke the native face
+        shell: bash
+        run: |
+          gem install pkg/teptris-*-x64-mswin64.gem --no-document --force
+          ruby scripts/gem_verify.rb
+          ruby scripts/gem_smoke.rb
 
   # Windows Ruby 3.0 (x64-mingw32, the pre-ucrt msvcrt era): the last
   # RubyInstaller line without a ucrt build. Exploratory cell — wires

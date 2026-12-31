@@ -83,7 +83,7 @@ gem install teptris
 
 RubyGems resolves a prebuilt platform gem where one exists; every
 other platform (FreeBSD, OpenBSD, Solaris/illumos, any-glibc Linux,
-the Windows mswin build of Ruby) gets the source gem, which compiles
+Windows mswin Ruby outside 4.1) gets the source gem, which compiles
 the vendored engine and the extension with the installing Ruby's own
 toolchain — a C compiler is required and the install fails loudly
 without one (the extension is the binding; there is no pure-Ruby
@@ -116,7 +116,8 @@ static, self-contained)
 |x64-mingw32 (fat) | 3.0 | msvcrt-era RubyInstaller
 |x64-mingw-ucrt (fat) | 3.1–4.1 | one ext per Ruby minor; plain build (no PGO on Windows — see the Rakefile)
 |aarch64-mingw-ucrt (fat) | 3.4–4.1 | RubyInstaller ARM64 builds
-|ruby (source) | 3.0–4.1 | everything else — the Windows mswin Ruby, and any minor an emulated tier does not carry; compiles at install
+|x64-mswin64 | 4.1 | Windows Ruby 4.1 MSVC (mswin) build — ruby/setup-ruby `mswin-4.1`; one ext (`teptris_native_4_1.so`, a PE DLL under Ruby's Windows `.so` DLEXT); plain build (no PGO on Windows)
+|ruby (source) | 3.0–4.1 | everything else — any minor a platform gem does not carry (Windows mswin outside 4.1), and platforms with no prebuilt gem; compiles at install
 |===
 
 A native extension binds the Ruby minor that built it, so the fat
@@ -131,8 +132,10 @@ later gem — the later require returned true while defining nothing,
 so the native face never appeared and no `LoadError` was raised
 (issue #233). The Windows ucrt gems carry 4.1 since
 RubyInstaller-4.1.0 (2026-12-26;
-teptris 0.3.39.6) — Ruby's mswin MSVC build is a different ABI and
-resolves to the source gem (a CI leg keeps that compile path honest).
+teptris 0.3.39.6), and `x64-mswin64` carries the MSVC build of Ruby
+4.1 (issue #257) — ruby/setup-ruby's `mswin-4.1`, a different ABI
+from the ucrt gems; `Gem::Platform.local` on that Ruby is
+`x64-mswin64-140`, which the unversioned `x64-mswin64` gem matches.
 On a minor a platform gem does not carry, the LoadError names the
 remedy: install the source gem (`gem install teptris --platform
 ruby`), which compiles the vendored engine at install.
@@ -147,14 +150,41 @@ The gem's one runtime dependency is `yeptris` (the family's YAML+JSON
 engine): schema validation reads its violations JSON through
 `Yeptris::JSON` — no `json` gem. Every platform above has a yeptris
 gem except `s390x-linux-musl`, where yeptris and `ffi` build from
-source at install (a C compiler and cmake are required there). On
-Ruby 4.1+ `ffi` builds from source on every platform (its prebuilt
-gems stop at `required_ruby_version < 4.1.dev`), so a C compiler is
-required there as well.
+source at install (a C compiler and cmake are required there), and
+`x64-mswin64`: yeptris ships no mswin gem, and its ruby-platform
+source gem does not stage the MSVC-built libyeptris
+(`ext/libyeptris/extconf.rb` looks only for `.so`/`.dylib`), so
+`require "yeptris"` raises on mswin Ruby 4.1 — `require "teptris"`,
+which loads `teptris/schema` and with it yeptris, is blocked there
+until yeptris ships an mswin route. The native face itself
+(`teptris/teptris_native_4_1`, `teptris/toml`) loads and round-trips
+on mswin; the mswin smoke asserts exactly that. On Ruby 4.1+ `ffi`
+builds from source on every platform (its prebuilt gems stop at
+`required_ruby_version < 4.1.dev`), so a C compiler is required there
+as well.
 
 The published-gem smoke lane installs each Windows fat gem from
 rubygems on every released Ruby and round-trips it; mingw and darwin
 gems ship byte-identical Ruby sources (EOLs aside).
+
+=== Windows Ruby 4.1 (mswin)
+
+The Windows mswin (MSVC) build of Ruby 4.1 — ruby/setup-ruby's
+`mswin-4.1`, which installs ruby/actions'
+`ruby-4.1.0-x64-mswin64_140` with the Visual Studio toolchain — is a
+different ABI from the RubyInstaller mingw/ucrt builds and installs
+the `x64-mswin64` platform gem:
+
+....
+gem install teptris
+....
+
+No C toolchain is needed to install it. `Gem::Platform.local` on that
+Ruby is `x64-mswin64-140`, which the unversioned `x64-mswin64` gem
+matches; Ruby versions other than 4.1 on mswin carry no bundle and
+take the source-gem remedy above (`gem install teptris --platform
+ruby`). See the runtime-dependency note above for the yeptris state on
+mswin.
 
 .Musl (Alpine) note
 [TIP]
