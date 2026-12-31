@@ -108,11 +108,28 @@ jobs:
             patched = src.sub(/VERSION\s*=\s*"[^"]+"/, %(VERSION = "#{version}"))
             abort "bump did not take in #{file}" if patched == src
             File.write(file, patched)
+            # the path-gem version is pinned in Gemfile.lock too (PATH specs
+            # and CHECKSUMS): CI installs with frozen bundler, so a bump that
+            # leaves the lock stale fails every bundle install ("the gemspecs
+            # for path gems changed") — keep it in step with version.rb.
+            lock_file = "Gemfile.lock"
+            if File.exist?(lock_file)
+              old = src[/VERSION\s*=\s*"([^"]+)"/, 1]
+              lock = File.read(lock_file)
+              updated = lock.gsub(/^(\s*)teptris \(#{Regexp.escape(old)}\)$/, "\\1teptris (#{version})")
+              if updated != lock
+                abort "bump did not take in #{lock_file} (teptris #{old} not found)" unless updated.include?("teptris (#{version})")
+                File.write(lock_file, updated)
+              end
+            end
           ' "$VERSION_FILE" "$NEW_VERSION"
           # the platform-native automation identity (github-actions bot)
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "$VERSION_FILE"
+          if [ -f Gemfile.lock ] && ! git diff --quiet -- Gemfile.lock; then
+            git add Gemfile.lock
+          fi
           git commit -m "Bump teptris to ${NEW_VERSION}"
 
       - name: Land the bump on the default branch + tag
