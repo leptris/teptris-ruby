@@ -112,7 +112,7 @@ static VALUE dt_string(const teptris_datetime *d, int kind) {
             }
         }
     }
-    return rb_enc_str_new(buf, l, rb_utf8_encoding());
+    return rb_utf8_str_new(buf, l);
 }
 
 /* ---- per-load table-key cache ------------------------------------------------
@@ -126,10 +126,16 @@ static VALUE dt_string(const teptris_datetime *d, int kind) {
  * intern-always attempt regressed there — teptris-ruby#122: unique
  * keys make the intern table pure overhead). Strings are frozen so the
  * sharing cannot alias a mutation. NULL cache = fresh strings (the
- * low-volume schema-RAW path). */
+ * low-volume schema-RAW path).
+ *
+ * The slot table is sized from the input bytes and skipped below
+ * KC_MIN_BYTES: a fixed 8192-slot (64 KB) calloc plus a pinned Ruby
+ * Array cost ~0.8us on EVERY load, dwarfing the whole parse of a small
+ * document (teptris-ruby, issue #273), and a small document has too
+ * few unique keys for the cache to pay for itself anyway. */
 
 #define KC_CAP 4096
-#define KC_SLOTS (KC_CAP * 2) /* stays <=50% full: probes stay ~2 */
+#define KC_MIN_BYTES 256u
 
 typedef struct {
     VALUE str; /* Qfalse = empty slot */
@@ -139,6 +145,8 @@ typedef struct {
     VALUE keep; /* Ruby Array pinning every cached String */
     kc_slot *slots;
     size_t used;
+    size_t cap;     /* max cached entries (= slots_n / 2: <=50% full) */
+    size_t slots_n; /* power of two */
 } keycache;
 
 static uint64_t kc_hash(const char *p, size_t len)
@@ -151,16 +159,37 @@ static uint64_t kc_hash(const char *p, size_t len)
     return h;
 }
 
-static void kc_init(keycache *kc)
+/* one slot per ~8 input bytes (a TOML key with its value is at least
+ * that long), rounded to a power of two in 64..(KC_CAP * 2) */
+static size_t kc_slot_count(size_t bytes)
 {
-    kc->keep = rb_ary_new_capa(64);
-    kc->slots = calloc(KC_SLOTS, sizeof(kc_slot)); /* zero = Qfalse empty */
+    size_t want = bytes / 8;
+    size_t n = 64;
+    while (n < want && n < (KC_CAP * 2)) {
+        n <<= 1;
+    }
+    return n;
+}
+
+static void kc_init(keycache *kc, size_t bytes)
+{
+    kc->keep = Qnil;
+    kc->slots = NULL;
+    kc->used = 0;
+    kc->cap = 0;
+    kc->slots_n = 0;
+    if (bytes < KC_MIN_BYTES) {
+        return; /* small document: no cache, no allocation */
+    }
+    size_t n = kc_slot_count(bytes);
+    kc->slots = calloc(n, sizeof(kc_slot)); /* zero = Qfalse empty */
     if (kc->slots == NULL) {
         /* no cache is a correctness-preserving fallback */
-        kc->keep = Qnil;
         return;
     }
-    kc->used = 0;
+    kc->slots_n = n;
+    kc->cap = n / 2;
+    kc->keep = rb_ary_new_capa((long)(kc->cap < 64 ? kc->cap : 64));
 }
 
 static void kc_free(keycache *kc)
@@ -172,9 +201,9 @@ static void kc_free(keycache *kc)
 static VALUE kc_key(keycache *kc, const char *p, size_t len)
 {
     if (kc == NULL || kc->slots == NULL) {
-        return rb_enc_str_new(p, (long)len, rb_utf8_encoding());
+        return rb_utf8_str_new(p, (long)len);
     }
-    size_t mask = KC_SLOTS - 1;
+    size_t mask = kc->slots_n - 1;
     size_t slot = (size_t)kc_hash(p, len) & mask;
     while (kc->slots[slot].str != Qfalse) {
         VALUE s = kc->slots[slot].str;
@@ -184,13 +213,14 @@ static VALUE kc_key(keycache *kc, const char *p, size_t len)
         }
         slot = (slot + 1) & mask;
     }
-    VALUE fresh = rb_enc_str_new(p, (long)len, rb_utf8_encoding());
+    VALUE fresh = rb_utf8_str_new(p, (long)len);
+    if (kc->used >= kc->cap) {
+        return fresh; /* table full: uncached fresh string, no freeze */
+    }
     rb_obj_freeze(fresh);
     rb_ary_push(kc->keep, fresh); /* GC pin before it enters the slots */
-    if (kc->used < KC_CAP) {
-        kc->slots[slot].str = fresh;
-        kc->used++;
-    }
+    kc->slots[slot].str = fresh;
+    kc->used++;
     return fresh;
 }
 
@@ -223,7 +253,7 @@ static VALUE obj_from_node(const teptris_node *n, unsigned flags,
     case TEPTRIS_STRING: {
         teptris_view s;
         teptris_node_string(n, &s);
-        return rb_enc_str_new(s.ptr, (long)s.len, rb_utf8_encoding());
+        return rb_utf8_str_new(s.ptr, (long)s.len);
     }
     case TEPTRIS_INTEGER: {
         int64_t v = 0; teptris_node_integer(n, &v);
@@ -278,6 +308,25 @@ static void *parse_without_gvl(void *p)
     return NULL;
 }
 
+/* A release/reacquire of the GVL costs about as much as parsing a
+ * small document outright (~0.3us against a ~0.3us parse of the
+ * 151-byte small fixture), so inputs below TEPTRIS_NOGVL_MIN_BYTES
+ * parse inline under the GVL. Longer documents keep the GVL-free
+ * parse so other threads progress during long parses. */
+#define TEPTRIS_NOGVL_MIN_BYTES (4u * 1024u)
+
+static teptris_status parse_document(const char *cbuf, size_t len,
+                                     const teptris_options *opts,
+                                     teptris_document **doc)
+{
+    if (len < TEPTRIS_NOGVL_MIN_BYTES) {
+        return teptris_parse(cbuf, len, opts, doc);
+    }
+    struct gvl_parse_arg arg = {cbuf, len, opts, doc, TEPTRIS_OK};
+    rb_thread_call_without_gvl(parse_without_gvl, &arg, RUBY_UBF_IO, NULL);
+    return arg.st;
+}
+
 /* Engine-level parse options: opts[:strict_toml_1_0] truthy takes the
  * strict TOML 1.0 grammar mode (TEPTRIS_OPT_STRICT_TOML_1_0). Fills
  * *out and returns it when a flag is set, else NULL (the default
@@ -316,9 +365,9 @@ static VALUE ext_load(int argc, VALUE *argv, VALUE self) {
     teptris_document *doc = NULL;
     teptris_options eopts;
     const teptris_options *eoptsp = engine_opts_from(opts, &eopts);
-    struct gvl_parse_arg arg = {cbuf, (size_t)len, eoptsp, &doc, TEPTRIS_OK};
-    rb_thread_call_without_gvl(parse_without_gvl, &arg, RUBY_UBF_IO, NULL);
-    if (arg.st != TEPTRIS_OK) {
+    teptris_status st =
+        parse_document(cbuf, (size_t)len, eoptsp, &doc);
+    if (st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
         set_error_fields(ex, e);
@@ -327,7 +376,7 @@ static VALUE ext_load(int argc, VALUE *argv, VALUE self) {
         rb_exc_raise(ex);
     }
     keycache kc;
-    kc_init(&kc);
+    kc_init(&kc, (size_t)len);
     VALUE out = obj_from_node(teptris_document_root(doc), flags, &kc);
     kc_free(&kc);
     xfree(cbuf);
@@ -347,6 +396,7 @@ static void dump_check(teptris_status st);
 typedef struct {
     teptris_document *doc;
     char *buf;
+    size_t len;    /* input bytes: sizes the key cache on materialization */
     int cst_ready; /* the CST is attached (a mutation primed it) */
 } doc_owner;
 
@@ -372,9 +422,9 @@ static VALUE ext_load_doc(int argc, VALUE *argv, VALUE self) {
     teptris_document *doc = NULL;
     teptris_options eopts;
     const teptris_options *eoptsp = engine_opts_from(opts, &eopts);
-    struct gvl_parse_arg arg = {cbuf, (size_t)len, eoptsp, &doc, TEPTRIS_OK};
-    rb_thread_call_without_gvl(parse_without_gvl, &arg, RUBY_UBF_IO, NULL);
-    if (arg.st != TEPTRIS_OK) {
+    teptris_status st =
+        parse_document(cbuf, (size_t)len, eoptsp, &doc);
+    if (st != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
         set_error_fields(ex, e);
@@ -385,6 +435,7 @@ static VALUE ext_load_doc(int argc, VALUE *argv, VALUE self) {
     doc_owner *o = ALLOC(doc_owner);
     o->doc = doc;
     o->buf = cbuf;
+    o->len = (size_t)len;
     o->cst_ready = 0;
     return TypedData_Wrap_Struct(cDoc, &doc_owner_type, o);
 }
@@ -569,7 +620,7 @@ static VALUE doc_get(VALUE self, VALUE path) {
         return Qnil; /* TEPTRIS_ERR_STATE: unresolved */
     }
     keycache kc;
-    kc_init(&kc);
+    kc_init(&kc, d->len);
     VALUE out = obj_from_node(n, 0, &kc);
     kc_free(&kc);
     return out;
@@ -1326,6 +1377,7 @@ typedef struct {
     teptris_document *doc;
     VALUE input; /* single-doc path: owned frozen copy (GC-marked) */
     char *buf;   /* batch path: owned input copy the doc's views use */
+    size_t len;  /* input bytes: sizes the key cache on materialization */
 } lazy_owner;
 
 typedef struct {
@@ -1382,7 +1434,9 @@ static VALUE ext_load_lazy(VALUE self, VALUE toml) {
     VALUE owner = TypedData_Make_Struct(cLazyOwner, lazy_owner,
                                         &lazy_owner_type, o);
     o->doc = NULL;
+    o->buf = NULL;
     o->input = rb_str_new_frozen(toml); /* owned frozen copy */
+    o->len = (size_t)RSTRING_LEN(o->input);
     teptris_status st = teptris_parse(RSTRING_PTR(o->input),
                                       (size_t)RSTRING_LEN(o->input),
                                       NULL, &o->doc);
@@ -1489,8 +1543,10 @@ static VALUE lazy_dig(int argc, VALUE *argv, VALUE self) {
 /* full materialization: the eager path, owned */
 static VALUE lazy_to(VALUE self) {
     lazy_value *v = lazy_self(self);
+    lazy_owner *o;
+    TypedData_Get_Struct(v->owner, lazy_owner, &lazy_owner_type, o);
     keycache kc;
-    kc_init(&kc);
+    kc_init(&kc, o->len);
     VALUE out = obj_from_node(v->node, 0, &kc);
     kc_free(&kc);
     return out;
@@ -1637,6 +1693,7 @@ static VALUE ext_load_lazy_batch(VALUE self, VALUE strings) {
                                             &lazy_owner_type, o);
         o->doc = s->docs[i];
         o->buf = bufs[i]; /* the owner owns this copy */
+        o->len = s->lens[i];
         rb_ary_push(out, lazy_wrap(owner, teptris_document_root(s->docs[i])));
     }
     batch_scratch_free(s);
@@ -1702,8 +1759,10 @@ static VALUE ext_load_slice(int argc, VALUE *argv, VALUE self) {
                                RUBY_UBF_IO, NULL);
 
     VALUE out = rb_ary_new_capa(n);
+    size_t total = 0;
+    for (i = 0; i < n; i++) total += lens[i];
     keycache kc;
-    kc_init(&kc);
+    kc_init(&kc, total);
     for (i = 0; i < n; i++) {
         if (stats[i] != TEPTRIS_OK && docs[i] == NULL) {
             const char *msg = "parse failed (out of memory)";
@@ -1783,8 +1842,11 @@ static VALUE ext_load_batch(int argc, VALUE *argv, VALUE self) {
         rb_exc_raise(ex);
     }
     VALUE out = rb_ary_new_capa(n);
+    size_t total = 0;
+    for (long i = 0; i < n; i++) total += s->lens[i];
     keycache kc;
-    kc_init(&kc); /* one cache across the batch: keys repeat across docs */
+    /* one cache across the batch: keys repeat across docs */
+    kc_init(&kc, total);
     for (long i = 0; i < n; i++) {
         const teptris_node *root = teptris_document_root(s->docs[i]);
         rb_ary_store(out, i, obj_from_node(root, flags, &kc));
@@ -1945,9 +2007,8 @@ static VALUE ext_schema_validate(VALUE self, VALUE rsch, VALUE str) {
     char *cbuf = ALLOC_N(char, (size_t)len + 1);
     memcpy(cbuf, RSTRING_PTR(str), (size_t)len);
     teptris_document *doc = NULL;
-    struct gvl_parse_arg arg = {cbuf, (size_t)len, NULL, &doc, TEPTRIS_OK};
-    rb_thread_call_without_gvl(parse_without_gvl, &arg, RUBY_UBF_IO, NULL);
-    if (arg.st != TEPTRIS_OK) {
+    teptris_status pst = parse_document(cbuf, (size_t)len, NULL, &doc);
+    if (pst != TEPTRIS_OK) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
         set_error_fields(ex, e);

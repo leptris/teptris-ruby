@@ -15,8 +15,10 @@ module Teptris::TOML
     def load(toml, strict: nil)
       raise ArgumentError, "input must be a String" unless toml.is_a?(String)
 
-      _validate_strict!(strict)
+      # the default path is the hot one: skip the validation helper's
+      # extra frame on every load
       return TeptrisExt.load(toml) if strict.nil?
+      raise ArgumentError, "strict must be :toml_1_0 or nil" unless strict == :toml_1_0
 
       TeptrisExt.load(toml, { strict_toml_1_0: true })
     end
