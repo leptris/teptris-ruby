@@ -25,7 +25,8 @@ RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
       "aarch64-linux-gnu", "aarch64-linux-musl",
       "arm-linux-gnu", "arm-linux-musl",
       "x86_64-darwin", "arm64-darwin",
-      "x64-mingw32", "x64-mingw-ucrt", "aarch64-mingw-ucrt"
+      "x64-mingw32", "x64-mingw-ucrt", "aarch64-mingw-ucrt",
+      "x64-mswin64"
     )
     # ppc64le- is not a RubyGems platform name (never selected by a
     # real powerpc64le host)
@@ -33,6 +34,12 @@ RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
     platforms.each do |platform|
       expect(Gem::Platform.new(platform).to_s).to eq(platform)
     end
+    # x64-mswin64 (the unversioned canonical spelling) matches the
+    # platform a mswin Ruby reports: Gem::Platform.local is
+    # x64-mswin64-140 (x64 + mswin64 + the MSVC runtime version).
+    # `=~` is Gem::Platform's match operator (it calls ===).
+    expect(Gem::Platform.new("x64-mswin64") =~ Gem::Platform.new("x64-mswin64_140")).to be(true)
+    expect(Gem::Platform.new("x64-mswin64") =~ Gem::Platform.new("x64-mingw-ucrt")).to be(false)
   end
 
   it "declares the per-platform minor policy as the gem-content truth" do
@@ -51,6 +58,8 @@ RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
     expect(Teptris::Supported.minors_for("x64-mingw32")).to eq(%w[3.0])
     expect(Teptris::Supported.minors_for("x64-mingw-ucrt")).to eq(%w[3.1 3.2 3.3 3.4 4.0 4.1])
     expect(Teptris::Supported.minors_for("aarch64-mingw-ucrt")).to eq(%w[3.4 4.0 4.1])
+    # the MSVC build of Ruby 4.1 — its own ABI, its own platform gem
+    expect(Teptris::Supported.minors_for("x64-mswin64")).to eq(%w[4.1])
     expect(Teptris::Supported.minors_for("arm-linux-musl")).to eq(%w[3.3])
     expect(Teptris::Supported.minors_for("s390x-linux-musl")).to eq(%w[3.3])
     Teptris::Supported.platforms.each do |platform|
@@ -79,7 +88,8 @@ RSpec.describe "the native-release contract SSOT (lib/teptris/supported.rb)" do
     expect(Teptris::Supported.glibc_floor_for("s390x-linux-gnu")).to eq(4)
     expect(Teptris::Supported.glibc_floor_for("riscv64-linux-gnu")).to eq(41)
     %w[x86_64-linux-musl aarch64-linux-musl arm-linux-musl s390x-linux-musl
-       x86_64-darwin arm64-darwin x64-mingw32 x64-mingw-ucrt aarch64-mingw-ucrt].each do |platform|
+       x86_64-darwin arm64-darwin x64-mingw32 x64-mingw-ucrt aarch64-mingw-ucrt
+       x64-mswin64].each do |platform|
       expect(Teptris::Supported.glibc_floor_for(platform)).to be_nil
     end
     expect(floors.keys - Teptris::Supported.platforms).to be_empty

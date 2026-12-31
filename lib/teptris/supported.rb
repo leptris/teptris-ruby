@@ -18,8 +18,9 @@ module Teptris::Supported
   # Standalone on purpose (no gem dependencies).
   #
   # Canonical RubyGems platform names (powerpc64le-..., never
-  # ppc64le-...): the published set — both s390x gnu+musl and
-  # riscv64-linux-gnu included.
+  # ppc64le-...): the published set — both s390x gnu+musl,
+  # riscv64-linux-gnu and the Windows MSVC build (x64-mswin64, a
+  # different ABI from the mingw/ucrt gems) included.
   def self.platforms
     %w[
       x86_64-linux-gnu x86_64-linux-musl
@@ -30,6 +31,7 @@ module Teptris::Supported
       riscv64-linux-gnu
       x86_64-darwin arm64-darwin
       x64-mingw32 x64-mingw-ucrt aarch64-mingw-ucrt
+      x64-mswin64
     ]
   end
 
@@ -50,8 +52,18 @@ module Teptris::Supported
   # 3.0), the ucrt sets (they carry 4.1 since RubyInstaller-4.1.0-1,
   # 2026-12-26 — setup-ruby serves it for `4.1` since v1.352.0; before
   # that its Windows 4.1 was the mswin MSVC build, a different ABI the
-  # ucrt gems cannot use), and the emulated single-minor tiers (qemu
-  # training costs minutes; one gem beats none).
+  # ucrt gems cannot use), the mswin set (the MSVC build of Ruby 4.1 —
+  # ruby/setup-ruby's `mswin-4.1`, ruby-4.1.0-x64-mswin64_140; issue
+  # #257), and the emulated single-minor tiers (qemu training costs
+  # minutes; one gem beats none).
+  #
+  # x64-mswin64 is the RubyGems platform a mswin Ruby reports through
+  # Gem::Platform.local (`x64-mswin64-140`: x64 + os mswin64 + the
+  # MSVC runtime version) — the unversioned `x64-mswin64` is the
+  # canonical gem spelling and matches any mswin64 runtime. Only 4.1:
+  # the minor this train builds and verifies (a mswin user on another
+  # minor gets the documented LoadError remedy, `gem install teptris
+  # --platform ruby`).
   MINORS_BY_PLATFORM = {
     "x86_64-linux-gnu" => UNIX_FAT_MINORS,
     "aarch64-linux-gnu" => UNIX_FAT_MINORS,
@@ -62,6 +74,7 @@ module Teptris::Supported
     "x64-mingw32" => %w[3.0],
     "x64-mingw-ucrt" => %w[3.1 3.2 3.3 3.4 4.0 4.1],
     "aarch64-mingw-ucrt" => %w[3.4 4.0 4.1],
+    "x64-mswin64" => %w[4.1],
     "arm-linux-musl" => %w[3.3],
     "s390x-linux-musl" => %w[3.3],
     "riscv64-linux-gnu" => %w[3.3]
@@ -71,7 +84,7 @@ module Teptris::Supported
   # the value the release's assemble floor gate asserts (integer X).
   # Measured on the shipped artifacts (issue #195, the leptris-ruby
   # #2109 class): a build-env libc change narrows the floor silently.
-  # Musl/darwin/mingw carry no glibc version strings: no entry.
+  # Musl/darwin/mingw/mswin carry no glibc version strings: no entry.
   GLIBC_FLOORS = {
     "x86_64-linux-gnu" => 14,
     "aarch64-linux-gnu" => 17,
@@ -94,7 +107,7 @@ module Teptris::Supported
   end
 
   # The max GLIBC_2.X symbol version a gnu platform gem may bind;
-  # nil for musl / darwin / mingw (no glibc version strings).
+  # nil for musl / darwin / mingw / mswin (no glibc version strings).
   def self.glibc_floor_for(platform)
     GLIBC_FLOORS[platform]
   end

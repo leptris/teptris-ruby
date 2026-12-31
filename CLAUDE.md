@@ -79,12 +79,15 @@ ledger/plan, live in the engine's
   `leptris/.github/docs/ruby-native-release.md`).
 - Windows Ruby 4.1: the ucrt gems carry `teptris_native_4_1` (x64-mingw-ucrt
   3.1–4.1, aarch64-mingw-ucrt 3.4–4.1) built with the RubyInstaller
-  4.1.0 ucrt toolchain; CI runs windows-latest and windows-11-arm
-  ruby 4.1 legs plus a `mswin-4-1` leg (the MSVC build is a different
-  ABI with no gem — compile + native load only; the full suite there
-  is blocked on yeptris's mswin source build). Every Windows build
-  takes the plain no-PGO build — the rule lives in the Rakefile (the
-  mingw two-stage PGO flow miscompiles dump_scalar's raise path).
+  4.1.0 ucrt toolchain, and `x64-mswin64` carries the MSVC (mswin) build
+  of 4.1 (ruby/setup-ruby `mswin-4.1`; issue #257). CI runs
+  windows-latest and windows-11-arm ruby 4.1 legs plus a `mswin-4-1` leg
+  that compiles, packs `x64-mswin64` and smokes the native face; yeptris
+  has no mswin route yet, so `require "teptris"` (schema) stays blocked
+  there and `scripts/roundtrip_assertions.rb` asserts the TOML face only.
+  Every Windows build takes the plain no-PGO build — the rule lives in
+  the Rakefile (the mingw two-stage PGO flow miscompiles dump_scalar's
+  raise path).
 - Every release is gated by a published-gem smoke: install from
   rubygems, `Teptris::TOML.load`, the 601-deep plan probe
   (`TeptrisExt.plan_build(rows, first_row)` with `[name, kind, sub]`
