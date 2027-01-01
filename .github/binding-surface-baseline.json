@@ -13,6 +13,7 @@
         "teptris_schema_compile_ex",
         "teptris_schema_validate",
         "teptris_sourcemap_find",
+        "teptris_writer_drain",
         "teptris_writer_feed",
         "teptris_writer_finish",
         "teptris_writer_free",
