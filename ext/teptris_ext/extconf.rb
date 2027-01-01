@@ -12,6 +12,10 @@ end
 
 require "mkmf"
 
+# one hash build per table on the Ruby 3.x line that has the bulk
+# insert (materialize.c falls back to rb_hash_aset without it)
+have_func("rb_hash_bulk_insert", "ruby.h")
+
 # Two modes:
 # - archive mode (precompiled platform gems): --with-teptris-libdir
 #   points at the cmake-built static archive; everything else links
