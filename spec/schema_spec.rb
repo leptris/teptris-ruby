@@ -219,7 +219,7 @@ RSpec.describe "the taplo parity surface (engine 0.3.21)" do
   end
 end
 
-describe "the SOTA surface (engine 0.3.22)" do
+describe "the schema surface (engine 0.3.22)" do
   it "enforces unevaluatedProperties with the cousin rule" do
     cousin = Teptris::Schema.compile(
       '{"allOf":[{"properties":{"a":{}}},{"unevaluatedProperties":false}]}'
