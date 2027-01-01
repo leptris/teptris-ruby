@@ -23,7 +23,7 @@ require File.expand_path("lib/teptris/supported", __dir__)
 # Lockstep with the C core; `rake compile` builds this tag from the
 # release tarball (leptris-ruby pattern). Keep in step with the
 # release caller's engine_version input and the CHANGELOG.
-LIBTEPTRIS_VERSION = "0.3.43"
+LIBTEPTRIS_VERSION = "0.3.44"
 
 # LTO off: bitcode in the static archive breaks mkmf's link step
 # (llvm 'unsupported stack probing method' on the ext link)
