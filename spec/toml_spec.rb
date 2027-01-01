@@ -38,6 +38,20 @@ RSpec.describe Teptris::TOML do
     expect(described_class.load(%(s = "\\u00e9\\n"))).to eq("s" => "é\n")
   end
 
+  it "loads tables across the bulk-insert window and the input copy paths" do
+    # >64 keys: past the one-shot bulk insert window (rb_hash_aset loop)
+    many = (1..80).map { |i| "k#{i} = #{i}" }.join("\n")
+    doc = described_class.load(many)
+    expect(doc.size).to eq(80)
+    expect(doc.keys).to eq((1..80).map { |i| "k#{i}" })
+    expect(doc["k80"]).to eq(80)
+
+    # >1 KiB: the heap-copied input path (the stack buffer covers < 1024)
+    payload = "x" * 1050
+    big = "s = \"#{payload}\"\n"
+    expect(described_class.load(big)["s"].bytesize).to eq(1050)
+  end
+
   it "raises ParseError with line and column" do
     expect { described_class.load("a = 1\nb = ?\n") }
       .to raise_error(Teptris::ParseError) do |e|

@@ -235,6 +235,22 @@ static VALUE obj_from_node(const teptris_node *n, unsigned flags,
 #else
         VALUE h = rb_hash_new();
 #endif
+#ifdef HAVE_RB_HASH_BULK_INSERT
+        if (len > 0 && len <= 64) {
+            /* one bulk insert instead of len rb_hash_aset calls: the
+             * hash is capacity-sized above, so the pairs land without
+             * the per-entry aset dispatch (small documents) */
+            VALUE pair[128];
+            for (size_t i = 0; i < len; i++) {
+                teptris_view key;
+                const teptris_node *v = teptris_node_table_at(n, i, &key);
+                pair[2 * i] = kc_key(kc, key.ptr, (size_t)key.len);
+                pair[2 * i + 1] = obj_from_node(v, flags, kc);
+            }
+            rb_hash_bulk_insert((long)(2 * len), pair, h);
+            return h;
+        }
+#endif
         for (size_t i = 0; i < len; i++) {
             teptris_view key;
             const teptris_node *v = teptris_node_table_at(n, i, &key);
@@ -356,12 +372,24 @@ static VALUE ext_load(int argc, VALUE *argv, VALUE self) {
         if (RTEST(ft)) flags |= FMT_FORBID_TIME;
         if (RTEST(fd)) flags |= FMT_FORBID_DATE;
     }
-    /* the parse is pure C over a private copy, GVL-free; the copy
-     * must outlive materialization - the document's strings are
-     * zero-copy views into it (a real UAF on glibc when freed early) */
+    /* the parse is pure C; its key views point into the input until
+     * materialization copies them, so the input must stay stable and
+     * outlive materialization. Small inputs (the common case) copy
+     * into a stack buffer instead of paying an ALLOC_N/xfree round
+     * trip per load; larger inputs keep the heap copy, also because
+     * their parse releases the GVL (parse_document). */
     long len = RSTRING_LEN(str);
-    char *cbuf = ALLOC_N(char, (size_t)len + 1);
-    memcpy(cbuf, RSTRING_PTR(str), (size_t)len);
+    char stack_buf[1024];
+    char *heap_buf = NULL;
+    const char *cbuf;
+    if (len < (long)sizeof stack_buf) {
+        memcpy(stack_buf, RSTRING_PTR(str), (size_t)len);
+        cbuf = stack_buf;
+    } else {
+        heap_buf = ALLOC_N(char, (size_t)len + 1);
+        memcpy(heap_buf, RSTRING_PTR(str), (size_t)len);
+        cbuf = heap_buf;
+    }
     teptris_document *doc = NULL;
     teptris_options eopts;
     const teptris_options *eoptsp = engine_opts_from(opts, &eopts);
@@ -371,7 +399,7 @@ static VALUE ext_load(int argc, VALUE *argv, VALUE self) {
         const teptris_error *e = teptris_document_error(doc);
         VALUE ex = rb_exc_new(eParseError, e->message, (long)strlen(e->message));
         set_error_fields(ex, e);
-        xfree(cbuf);
+        if (heap_buf != NULL) xfree(heap_buf);
         teptris_document_free(doc);
         rb_exc_raise(ex);
     }
@@ -379,7 +407,7 @@ static VALUE ext_load(int argc, VALUE *argv, VALUE self) {
     kc_init(&kc, (size_t)len);
     VALUE out = obj_from_node(teptris_document_root(doc), flags, &kc);
     kc_free(&kc);
-    xfree(cbuf);
+    if (heap_buf != NULL) xfree(heap_buf);
     teptris_document_free(doc);
     return out;
 }
