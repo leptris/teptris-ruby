@@ -96,7 +96,11 @@ jobs:
         run: |
           docker run --rm             -v "$PWD:/work"             -w /work             ruby:4.1-alpine sh -c '
               set -eux
-              apk add --no-cache build-base bash curl ca-certificates git cmake make gcc g++ python3
+              # linux-headers: the precompiled ffi gems cap at
+              # required_ruby_version < 4.1.dev, so under Ruby 4.1 ffi
+              # builds from source and its bundled libffi includes
+              # <linux/limits.h> (linux-headers on Alpine).
+              apk add --no-cache build-base bash curl ca-certificates git cmake make gcc g++ python3 linux-headers
               git config --global --add safe.directory /work
               bundle install --jobs 4 --retry 3
               rake compile
